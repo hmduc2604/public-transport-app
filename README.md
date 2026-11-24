@@ -39,7 +39,7 @@ Máy chưa cài SQL Server nên dùng SQL Server 2022 trong Docker (container `p
 |---|---|
 | `run-all.bat` | Bật Docker → bật SQL Server → tạo DB lần đầu → ghi `backend/.env` → `npm install` → chạy backend (cửa sổ "HanoiGo Backend") + frontend ("HanoiGo Frontend") → mở http://localhost:5173 |
 | `reset-db.bat` | Xóa container và tạo lại database + dữ liệu mẫu từ đầu (sau đó tắt/mở lại cửa sổ backend để băm lại mật khẩu seed) |
-| `api-test.bat` | Chạy 109 test API toàn luồng (gồm các trường hợp lỗi / bảo mật và chức năng AI), kết quả ở `api-test.log` |
+| `api-test.bat` | Chạy 111 test API toàn luồng (gồm các trường hợp lỗi / bảo mật và chức năng AI), kết quả ở `api-test.log` |
 | `stability-test.bat` | Kiểm tra độ ổn định: chịu tải đồng thời (≈ 3.000 request), thanh toán trùng cùng lúc, và **tắt SQL Server 10 giây** rồi bật lại để xem backend có tự phục hồi không. Chỉ chạy trên máy thử nghiệm; kết quả ở `stability-test.log` |
 | `upgrade-db.bat` | Cập nhật database đang chạy lên bản mới nhất (chạy lần lượt `05` → `12`, không xóa dữ liệu, chạy lại nhiều lần vẫn an toàn) |
 | `install-deps.bat` | Cài / cập nhật thư viện cho backend + frontend, xong tự khởi động lại 2 cửa sổ |
@@ -121,7 +121,9 @@ Sau khi đổi dữ liệu cần chạy lại `reset-db.bat` (hoặc chạy lạ
 
 ## Chỉ đường theo đường phố thật (OSRM)
 
-Lộ trình trên bản đồ được vẽ theo đường phố thật (đi bộ, xe đạp/xe điện, xe buýt), không còn là đường chim bay. Quãng đường đi bộ thực tế cũng được dùng khi tính 4 tiêu chí **Nhanh nhất / Rẻ nhất / Ít đi bộ / Ít chuyển tuyến**.
+Lộ trình trên bản đồ được vẽ theo đường phố thật (đi bộ, xe đạp/xe điện, xe buýt), không còn là đường chim bay. Metro được vẽ theo **đường ray thật**: hình dạng tuyến 2A và tuyến 3 (đoạn Nhổn – Cầu Giấy) trích từ OpenStreetMap (file `osrm-data/hanoi.osm.pbf`, relation `route=subway`), lưu ở `backend/src/data/metroTracks.ts`; mỗi ga trong database cách đường ray dưới 50 m, chặng Metro là đoạn ray cắt giữa ga lên và ga xuống (`services/metroTrack.service.ts`).
+
+Khi đang xem một lộ trình, bản đồ ẩn các trạm và địa điểm khác (nút **Hiện các trạm khác** để bật lại), đường đi có viền để nổi trên nền bản đồ, trạm lên xe có nhãn tuyến (🚌 38, 🚇 2A, 🛵 Lấy xe). Rê chuột vào một bước trong **Chi tiết lộ trình** thì đoạn đó nổi lên, các đoạn khác mờ đi; bấm vào bước (hoặc nút tuyến ở trên bản đồ) để phóng tới đoạn đó. Quãng đường đi bộ thực tế cũng được dùng khi tính 4 tiêu chí **Nhanh nhất / Rẻ nhất / Ít đi bộ / Ít chuyển tuyến**.
 
 | Bước | Cách làm |
 |---|---|
@@ -150,7 +152,34 @@ Metro đi trên cao nên vẫn nối thẳng giữa các ga. Cấu hình trong `
 - Chưa cấu hình gửi → API trả lỗi 503 `NOTIFY_NOT_CONFIGURED`, trang đăng ký báo rõ (không giả vờ gửi).
 - Database đang chạy: chạy `upgrade-db.bat` (có `07_auth_verification.sql`). Cài thư viện gửi mail: `install-deps.bat` (nodemailer).
 
-### Cấu hình gửi thật — tạo file `backend/.env.local`
+### Cách 1 (khuyên dùng): Firebase Authentication gửi email xác minh và mã SMS
+
+Làm theo tài liệu Firebase Auth cho web (https://firebase.google.com/docs/auth/web/start). Khi đã cấu hình, đăng ký chạy như sau:
+
+| Kênh | Ai gửi | Người dùng làm gì |
+|---|---|---|
+| Email | Backend gọi Firebase REST API (`services/firebaseAuth.service.ts`), Firebase gửi email có **link xác minh** | Bấm link trong email; trang đăng ký tự hỏi backend mỗi 5 giây và tạo tài khoản ngay khi email được xác minh |
+| SMS | Trình duyệt gọi Firebase JS SDK (`frontend/src/services/firebasePhone.ts`): reCAPTCHA ẩn → `signInWithPhoneNumber` | Nhập mã 6 số; trình duyệt gửi ID token Firebase lên backend, backend gọi `accounts:lookup` để đối chiếu đúng số đã đăng ký rồi mới tạo tài khoản |
+
+Các bước trong Firebase Console (https://console.firebase.google.com):
+
+1. Tạo project → **Add app → Web** → chép `apiKey`, `projectId`, `appId`.
+2. **Security → Authentication → Sign-in method**: bật **Email/Password** (cho email) và **Phone** (cho SMS).
+3. **Authentication → Settings → Authorized domains**: thêm `localhost` và `127.0.0.1`. Firebase **không gửi SMS khi trang mở bằng `localhost`**, nên khi thử SMS hãy mở **http://127.0.0.1:5173** (Vite đã được đặt nghe ở 127.0.0.1).
+4. SMS: Firebase chỉ gửi SMS thật khi project đã liên kết tài khoản thanh toán (gói **Blaze**, tính phí theo tin) và **SMS region policy** cho phép Việt Nam. Để demo miễn phí: **Phone → Phone numbers for testing**, thêm số giả (vd `+84 900 000 001`, mã `123456`) rồi đăng ký bằng số `0900000001`.
+5. Điền vào `backend/.env.local` (web config của Firebase là thông tin công khai, không phải mật khẩu):
+
+```ini
+FIREBASE_API_KEY=AIza...
+FIREBASE_PROJECT_ID=hanoigo-xxxx
+FIREBASE_APP_ID=1:1234567890:web:abcdef
+# FIREBASE_AUTH_DOMAIN=hanoigo-xxxx.firebaseapp.com   (mặc định <projectId>.firebaseapp.com)
+# FIREBASE_SMS=false   (tắt SMS nếu chưa bật Blaze / chưa có số thử)
+```
+
+Giới hạn của Firebase: email xác minh 1.000 thư/ngày ở gói miễn phí; SMS 3.000 tin/ngày, mỗi IP 150 lần/giờ. Nếu không cấu hình Firebase, hệ thống dùng cách 2 bên dưới.
+
+### Cách 2: backend tự gửi mã 6 số — tạo file `backend/.env.local`
 
 File này chứa thông tin bí mật: **không** bị `run-all.bat` ghi đè và **không** được đẩy lên GitHub. Tạo file rồi điền giá trị của bạn, lưu lại là backend tự khởi động lại.
 
@@ -182,7 +211,7 @@ TWILIO_FROM=+1xxxxxxxxxx
 # SPEEDSMS_TYPE=2
 ```
 
-Kiểm tra: mở `http://localhost:5000/api/v1/auth/verification-channels` → `"email": true` / `"sms": true` là đã sẵn sàng.
+Kiểm tra: mở `http://localhost:5000/api/v1/auth/verification-channels` → `"email": true` / `"sms": true` là đã sẵn sàng; `emailProvider` / `smsProvider` cho biết kênh đó dùng `firebase` hay `local`.
 
 ## Chức năng AI: trợ lý lập lộ trình, gợi ý theo sở thích, tư vấn chọn vé, hỏi đáp địa điểm
 

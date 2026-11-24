@@ -20,7 +20,25 @@ export const authController = {
     );
     const result = await authService.startRegistration(data);
     const where = data.channel === 'EMAIL' ? 'email' : 'số điện thoại';
-    return ok(res, result, `Đã gửi mã xác nhận tới ${where} ${result.destination}`);
+    const what = result.provider === 'firebase' && data.channel === 'EMAIL' ? 'email xác minh' : 'mã xác nhận';
+    const message =
+      result.provider === 'firebase' && data.channel === 'SMS'
+        ? 'Đã lưu thông tin, đang gửi mã SMS qua Firebase'
+        : `Đã gửi ${what} tới ${where} ${result.destination}`;
+    return ok(res, result, message);
+  },
+
+  /** POST /auth/register/firebase/email: hoi Firebase xem email da duoc xac minh chua (trang dang ky goi lai vai giay 1 lan) */
+  async firebaseEmail(req: Request, res: Response) {
+    const { verificationId } = validate<{ verificationId: string }>(req.body, schemas.resendCode);
+    const r = await authService.checkFirebaseEmail(verificationId);
+    return r.verified ? created(res, r, 'Đăng ký thành công') : ok(res, r, 'Email chưa được xác minh');
+  },
+
+  /** POST /auth/register/firebase/sms: ID token Firebase sau khi nhap dung ma SMS -> tao tai khoan */
+  async firebaseSms(req: Request, res: Response) {
+    const { verificationId, idToken } = validate<{ verificationId: string; idToken: string }>(req.body, schemas.firebaseSms);
+    return created(res, await authService.completeFirebaseSms(verificationId, idToken), 'Đăng ký thành công');
   },
 
   /** POST /auth/register/verify: buoc 2 - nhap ma -> tao tai khoan */
@@ -33,7 +51,7 @@ export const authController = {
   async resend(req: Request, res: Response) {
     const { verificationId } = validate<{ verificationId: string }>(req.body, schemas.resendCode);
     const result = await authService.resendRegistrationCode(verificationId);
-    return ok(res, result, `Đã gửi lại mã tới ${result.destination}`);
+    return ok(res, result, `Đã gửi lại tới ${result.destination}`);
   },
 
   async login(req: Request, res: Response) {

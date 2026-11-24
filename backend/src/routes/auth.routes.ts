@@ -39,6 +39,10 @@ router.get('/auth/verification-channels', h(authController.channels));
 router.post('/auth/register', sendCodeLimit, h(authController.register));
 router.post('/auth/register/verify', verifyLimit, h(authController.verify));
 router.post('/auth/register/resend', sendCodeLimit, h(authController.resend));
+/** Dang ky qua Firebase: hoi trang thai email (goi lai vai giay 1 lan) / gui ID token sau khi nhap ma SMS */
+const pollLimit = rateLimit({ windowMs: 15 * MIN, max: 400, message: 'Bạn đã kiểm tra quá nhiều lần.' });
+router.post('/auth/register/firebase/email', pollLimit, h(authController.firebaseEmail));
+router.post('/auth/register/firebase/sms', verifyLimit, h(authController.firebaseSms));
 router.post('/auth/login', loginLimit, h(authController.login));
 router.post('/auth/logout', h(authController.logout));
 

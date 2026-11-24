@@ -42,21 +42,44 @@ export interface AuthResponse {
 export type VerifyChannel = 'EMAIL' | 'SMS';
 
 /** Ket qua buoc 1 dang ky: ma da gui, cho nguoi dung nhap */
+/** Ai gui ma: 'local' = backend tu gui ma 6 so, 'firebase' = Firebase Authentication */
+export type VerifyProvider = 'local' | 'firebase';
+
 export interface VerificationInfo {
   verificationId: string;
   channel: VerifyChannel;
+  provider?: VerifyProvider;
   /** email / SĐT da che bot (vd: ng****@gmail.com, 091****678) */
   destination: string;
   expiresInSeconds: number;
   resendInSeconds: number;
+  /** Firebase + SMS: so dien thoai dang +84... de Firebase SDK gui ma */
+  target?: string;
+  /** Firebase + EMAIL: email nay da duoc xac minh tu truoc */
+  alreadyVerified?: boolean;
+}
+
+/** Web config cua du an Firebase (thong tin cong khai) */
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  appId?: string;
 }
 
 export interface VerificationChannels {
   email: boolean;
   sms: boolean;
+  emailProvider?: VerifyProvider | null;
+  smsProvider?: VerifyProvider | null;
+  /** Co khi SMS gui bang Firebase */
+  firebase?: FirebaseWebConfig | null;
   ttlMinutes: number;
   resendSeconds: number;
 }
+
+/** Ket qua hoi trang thai email (Firebase): verified = true kem token dang nhap */
+export type FirebaseEmailStatus = { verified: false } | ({ verified: true } & AuthResponse);
 
 export interface RegisterInput {
   fullName: string;

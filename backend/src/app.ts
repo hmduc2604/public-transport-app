@@ -3,6 +3,7 @@
  *
  *   React ──HTTP/JSON──> Express ──> routes ──> controllers ──> services ──> repositories ──> SQL Server
  */
+import { AppError } from './utils/AppError';
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
@@ -19,7 +20,7 @@ export function createApp() {
       origin: (origin, cb) => {
         // Cho phep: khong co origin (Postman, curl) hoac origin nam trong CORS_ORIGIN
         if (!origin || env.corsOrigin.includes('*') || env.corsOrigin.includes(origin)) return cb(null, true);
-        cb(new Error(`CORS: origin ${origin} không được phép`));
+        cb(AppError.forbidden(`CORS: origin ${origin} không được phép`, 'CORS_FORBIDDEN'));
       },
       credentials: true,
     }),

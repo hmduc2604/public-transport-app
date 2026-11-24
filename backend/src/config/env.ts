@@ -27,7 +27,7 @@ function bool(name: string, fallback: boolean): boolean {
 export const env = {
   port: Number(process.env.PORT || 5000),
   nodeEnv: process.env.NODE_ENV || 'development',
-  corsOrigin: (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  corsOrigin: (process.env.CORS_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
@@ -124,6 +124,22 @@ export const env = {
       sender: process.env.SPEEDSMS_SENDER || '',
       smsType: Number(process.env.SPEEDSMS_TYPE || 2),
     },
+  },
+
+  /**
+   * Firebase Authentication: Firebase gui email xac minh va ma SMS khi dang ky.
+   * Lay o Firebase Console > Project settings > Your apps (Web). Web config la thong tin cong khai.
+   * FIREBASE_EMAIL / FIREBASE_SMS = false de tat tung kenh (vd. chua bat Blaze nen chua gui SMS duoc).
+   */
+  firebase: {
+    apiKey: (process.env.FIREBASE_API_KEY || '').trim(),
+    projectId: (process.env.FIREBASE_PROJECT_ID || '').trim(),
+    authDomain: (process.env.FIREBASE_AUTH_DOMAIN || '').trim(),
+    appId: (process.env.FIREBASE_APP_ID || '').trim(),
+    email: bool('FIREBASE_EMAIL', true),
+    sms: bool('FIREBASE_SMS', true),
+    /** Thoi gian cho nguoi dung bam link trong email / nhap ma SMS (phut) */
+    ttlMinutes: Number(process.env.FIREBASE_VERIFY_TTL_MINUTES || 30),
   },
 };
 

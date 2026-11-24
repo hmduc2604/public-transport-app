@@ -62,12 +62,17 @@ export const verificationRepository = {
   },
 
   /** Gui lai ma moi: doi hash, gia han, tang SendCount, reset so lan nhap sai */
-  async renew(id: string, codeHash: string, ttlMinutes: number) {
+  async renew(id: string, codeHash: string, ttlMinutes: number, payload?: string) {
     const pool = await getPool();
-    await pool.request().input('id', sql.VarChar(36), id).input('hash', sql.VarChar(64), codeHash).input('ttl', sql.Int, ttlMinutes).query(`
+    await pool
+      .request()
+      .input('id', sql.VarChar(36), id)
+      .input('hash', sql.VarChar(64), codeHash)
+      .input('ttl', sql.Int, ttlMinutes)
+      .input('payload', sql.NVarChar(sql.MAX), payload ?? null).query(`
       UPDATE VerificationCodes
       SET CodeHash = @hash, Attempts = 0, SendCount = SendCount + 1, LastSentAt = SYSDATETIME(),
-          ExpiresAt = DATEADD(MINUTE, @ttl, SYSDATETIME())
+          ExpiresAt = DATEADD(MINUTE, @ttl, SYSDATETIME()), Payload = ISNULL(@payload, Payload)
       WHERE VerificationId = @id`);
   },
 
