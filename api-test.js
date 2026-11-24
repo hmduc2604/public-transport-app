@@ -70,6 +70,17 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   }
   r = await call('POST', '/routing/search', { origin: { latitude: 21.0285, longitude: 105.8542 }, destination: { stationId: 457 }, preference: 'FASTEST' });
   check('routing toa do -> Ga Metro Lang', r.status === 200, r.j?.data?.routes?.[0]?.summary);
+  // Metro ve theo duong ray that (OpenStreetMap), khong noi thang giua cac ga
+  {
+    const st = (await call('GET', '/stations')).j?.data ?? [];
+    const sid = (code) => st.find((s) => s.stationCode === code)?.stationId;
+    for (const [from, to] of [['METRO2A-01', 'METRO2A-09'], ['METRO3-01', 'METRO3-08']]) {
+      r = await call('POST', '/routing/search', { origin: { stationId: sid(from) }, destination: { stationId: sid(to) }, preference: 'FASTEST', departureTime: '09:00' });
+      const m = r.j?.data?.routes?.flatMap((x) => x.steps).find((s) => s.mode === 'METRO');
+      check(`metro ${from} -> ${to} ve theo duong ray (nhieu diem hon so ga)`, r.status === 200 && !!m && m.path.length > (m.stops?.length ?? 0) * 5,
+        m ? `${m.routeCode}: ${m.stops?.length} ga, ${m.path.length} diem ve` : r.j?.message);
+    }
+  }
   r = await call('GET', '/ticket-types'); check('ticket-types', r.j?.data?.length === 6);
   r = await call('POST', '/orders', { items: [{ ticketTypeId: 1, quantity: 2 }, { ticketTypeId: 5, quantity: 1 }] }, tok);
   check('create order (2 x 7000 + 5000)', r.status === 201 && r.j.data.totalAmount === 19000, r.j?.data?.totalAmount);
