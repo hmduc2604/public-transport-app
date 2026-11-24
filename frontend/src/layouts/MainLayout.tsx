@@ -3,6 +3,10 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Icon, IconName } from '../components/Icon';
 import { ThemeMenu, UserMenu } from '../components/HeaderMenus';
+import { SiteFooter } from '../components/SiteFooter';
+
+// Trang chiem tron man hinh (ban do, tro ly chat) -> khong hien footer
+const NO_FOOTER = ['/map', '/assistant'];
 
 export function MainLayout() {
   const { user } = useAuth();
@@ -23,7 +27,9 @@ export function MainLayout() {
           { to: '/history', label: 'Lịch sử', icon: 'history' as IconName },
         ]
       : []),
+    { to: '/about', label: 'Về chúng tôi', icon: 'info' },
   ];
+  const showFooter = !NO_FOOTER.includes(location.pathname);
 
   return (
     <div className="app-shell">
@@ -78,6 +84,7 @@ export function MainLayout() {
       <main className="main" id="main">
         <Outlet />
       </main>
+      {showFooter && <SiteFooter />}
     </div>
   );
 }

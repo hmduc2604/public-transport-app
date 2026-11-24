@@ -26,6 +26,7 @@ import TicketsPage from './pages/TicketsPage';
 import TicketDetailPage from './pages/TicketDetailPage';
 import HistoryPage from './pages/HistoryPage';
 import ProfilePage from './pages/ProfilePage';
+import AboutPage from './pages/AboutPage';
 import NotFoundPage from './pages/NotFoundPage';
 import DashboardPage from './pages/admin/DashboardPage';
 import UsersPage from './pages/admin/UsersPage';
@@ -98,6 +99,7 @@ export default function App() {
         <Route path="/qr/:id" element={auth(<TicketDetailPage />)} />
         <Route path="/history" element={auth(<HistoryPage />)} />
         <Route path="/profile" element={auth(<ProfilePage />)} />
+        <Route path="/about" element={<AboutPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 
