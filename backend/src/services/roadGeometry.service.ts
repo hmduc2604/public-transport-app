@@ -10,13 +10,15 @@
  *  1. walkingMatrix(): quang duong di bo thuc te tu diem di / diem den toi cac tram
  *     ung vien -> dua vao Dijkstra (tieu chi "It di bo", "Nhanh nhat" chinh xac hon).
  *  2. enrichRoute(): ve lai tung buoc theo duong pho, cap nhat quang duong / thoi gian
- *     di bo, xe dap, xe dien theo so lieu thuc te.
+ *     di bo, xe dap, xe dien theo so lieu thuc te. Metro ve theo duong ray that
+ *     (metroTrack.service.ts, khong qua OSRM).
  *
  * Moi loi mang / timeout -> tra ve null, routing van chay voi uoc luong duong chim bay.
  */
 import { ROUTING_CONFIG } from '../config/routing.config';
 import { instructionFor } from '../algorithms/routing';
 import { haversineMeters } from '../utils/geo';
+import { metroTrackPath } from './metroTrack.service';
 import { RouteStep } from '../types/routing.types';
 import { TransportMode } from '../types/transport.types';
 
@@ -210,7 +212,11 @@ async function busPath(stops: Pt[]): Promise<LatLng[] | null> {
  * quang duong + thoi gian thuc te. Tra ve [buoc moi, co dung duong pho khong].
  */
 async function enrichStep(step: RouteStep): Promise<[RouteStep, boolean]> {
-  if (step.mode === 'METRO') return [step, true]; // tuyen tren cao: noi thang giua cac ga
+  if (step.mode === 'METRO') {
+    // Ve theo duong ray that (OpenStreetMap), khong can OSRM; khong khop thi giu duong noi cac ga
+    const path = metroTrackPath(step.routeCode, step.from, step.to);
+    return [path ? { ...step, path } : step, true];
+  }
 
   if (step.mode === 'BUS') {
     const stops = step.stops && step.stops.length >= 2 ? step.stops : [step.from, step.to];

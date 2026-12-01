@@ -3,13 +3,17 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { closePool, getPool } from './config/database';
 import { hashSeedPasswords } from './config/bootstrap';
+import { ensureSchema } from './config/schema';
+import { knowledgeBase } from './services/ai/rag/knowledgeBase.service';
 
 async function main() {
   const app = createApp();
 
   // Thu ket noi DB ngay khi khoi dong de bao loi som (server van chay neu loi)
   getPool()
+    .then(() => ensureSchema())
     .then(() => hashSeedPasswords())
+    .then(() => knowledgeBase.warmUp())
     .catch(() => {
       console.error('[DB] Kiểm tra lại cấu hình DB_* trong file .env (xem README).');
     });

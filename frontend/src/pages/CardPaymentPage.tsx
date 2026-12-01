@@ -3,6 +3,7 @@
  *  - The quoc te: so the, ten chu the, ngay het han, CVV
  *  - The ATM noi dia (NAPAS): ngan hang phat hanh, so the, ten chu the, ngay phat hanh
  * He thong KHONG luu so the / CVV - chi luu hang the + 4 so cuoi.
+ * Cong the mo phong: the test cho ra moi trang thai (thanh cong, OTP, cho xu ly, tu choi...) - xem bang the thu nghiem.
  */
 import { FormEvent, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -25,17 +26,26 @@ import {
   toCardHolder,
   validateCardForm,
 } from '../utils/card';
-import { CardKind, CardPaymentResult } from '../types';
+import { CardKind, TestCard, TestCardOutcome } from '../types';
+import { Icon } from '../components/Icon';
+import { CardPendingStep, PendingCard } from '../components/payment/CardPendingStep';
 
 const EMPTY: CardForm = { cardKind: 'INTERNATIONAL', cardNumber: '', cardHolder: '', expiry: '', cvv: '', bankBin: '' };
 
-const TEST_CARDS = [
-  { kind: 'INTERNATIONAL' as CardKind, number: '4242424242424242', label: 'Visa - thành công' },
-  { kind: 'INTERNATIONAL' as CardKind, number: '5555555555554444', label: 'Mastercard - thành công' },
-  { kind: 'INTERNATIONAL' as CardKind, number: '4000000000000002', label: 'Visa - bị từ chối' },
-  { kind: 'INTERNATIONAL' as CardKind, number: '4000000000009995', label: 'Visa - không đủ số dư' },
-  { kind: 'DOMESTIC' as CardKind, number: '9704000000000018', label: 'ATM nội địa - thành công' },
+/** Nhom the test theo ket qua (thu tu hien thi) */
+const OUTCOME_GROUPS: { outcome: TestCardOutcome; title: string }[] = [
+  { outcome: 'SUCCESS', title: 'Thành công ngay' },
+  { outcome: 'OTP', title: 'Cần xác thực OTP' },
+  { outcome: 'PROCESSING', title: 'Chờ ngân hàng xử lý' },
+  { outcome: 'DECLINED', title: 'Bị từ chối' },
 ];
+
+interface PaidInfo {
+  amount: number;
+  ticketIds: number[];
+  cardBrand: string | null;
+  cardLast4: string | null;
+}
 
 export default function CardPaymentPage() {
   const { orderId } = useParams();
@@ -48,7 +58,8 @@ export default function CardPaymentPage() {
   const [busy, setBusy] = useState(false);
   const [declined, setDeclined] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
-  const [result, setResult] = useState<CardPaymentResult | null>(null);
+  const [result, setResult] = useState<PaidInfo | null>(null);
+  const [pending, setPending] = useState<PendingCard | null>(null);
   const [flipped, setFlipped] = useState(false);
 
   const brand = detectBrand(f.cardNumber);
@@ -68,7 +79,8 @@ export default function CardPaymentPage() {
     setServerErrors({});
     setDeclined(null);
   };
-  const fillTest = (t: (typeof TEST_CARDS)[number]) => {
+  const testCards = methods?.sandbox?.enabled ? methods.sandbox.testCards : [];
+  const fillTest = (t: Pick<TestCard, 'kind' | 'number'>) => {
     const now = new Date();
     const yy = String((now.getFullYear() + (t.kind === 'DOMESTIC' ? -2 : 3)) % 100).padStart(2, '0');
     setF({
@@ -102,6 +114,7 @@ export default function CardPaymentPage() {
         bankBin: domestic ? f.bankBin : undefined,
       });
       if (r.status === 'SUCCESS') setResult(r);
+      else if (r.status === 'PENDING') setPending(r);
       else setDeclined(r.message ?? 'Giao dịch bị từ chối');
     } catch (ex) {
       if (ex instanceof ApiError && ex.details) setServerErrors(ex.details);
@@ -139,11 +152,24 @@ export default function CardPaymentPage() {
 
   return (
     <div className="page">
-      <Link to={`/payment/${order.orderId}`} className="small">
-        ← Đổi phương thức thanh toán
+      <Link to={`/payment/${order.orderId}`} className="back-link">
+        <Icon name="arrowLeft" size={16} /> Đổi phương thức thanh toán
       </Link>
       <h1>Thanh toán bằng thẻ</h1>
       <div className="pay-layout">
+        {pending ? (
+          <CardPendingStep
+            payment={pending}
+            onSuccess={(v) => {
+              setPending(null);
+              setResult({ amount: v.amount, ticketIds: v.ticketIds, cardBrand: v.cardBrand, cardLast4: v.cardLast4 });
+            }}
+            onEnded={(message) => {
+              setPending(null);
+              setDeclined(message);
+            }}
+          />
+        ) : (
         <form className="card card-form" onSubmit={submit} noValidate>
           <div className="seg" role="tablist" aria-label="Loại thẻ">
             <button type="button" role="tab" aria-selected={!domestic} className={`seg-btn${!domestic ? ' active' : ''}`} onClick={() => switchKind('INTERNATIONAL')}>
@@ -284,25 +310,43 @@ export default function CardPaymentPage() {
             Chuyển khoản QR thay vì dùng thẻ
           </button>
         </form>
+        )}
 
         <aside>
           <OrderSummary order={order} compact />
-          <details className="card test-cards">
-            <summary>
-              <b>Thẻ thử nghiệm</b> <span className="small muted">(cổng thẻ đang ở chế độ thử nghiệm, không trừ tiền thật)</span>
-            </summary>
-            <ul className="plain-list">
-              {TEST_CARDS.map((t) => (
-                <li key={t.number}>
-                  <button type="button" className="link-btn mono" onClick={() => fillTest(t)}>
-                    {formatCardNumber(t.number)}
-                  </button>
-                  <span className="small muted"> {t.label}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="small muted">Bấm vào số thẻ để điền nhanh. Ngày hết hạn bất kỳ trong tương lai, CVV 3 số bất kỳ.</p>
-          </details>
+          {testCards.length > 0 && (
+            <details className="card test-cards" open>
+              <summary>
+                <b>Thẻ thử nghiệm</b> <span className="small muted">(chế độ thử nghiệm, không trừ tiền thật)</span>
+              </summary>
+              <p className="small muted">
+                Mỗi số thẻ cho ra một trạng thái thanh toán. Bấm số thẻ để điền nhanh; ngày hết hạn bất kỳ trong tương lai, CVV 3 số bất kỳ
+                {methods?.sandbox?.otp ? <>, OTP <b className="mono">{methods.sandbox.otp}</b></> : null}.
+              </p>
+              {OUTCOME_GROUPS.map((g) => {
+                const cards = testCards.filter((t) => t.outcome === g.outcome);
+                if (!cards.length) return null;
+                return (
+                  <div key={g.outcome} className="test-card-group">
+                    <div className={`outcome-tag outcome-${g.outcome.toLowerCase()}`}>{g.title}</div>
+                    <ul className="plain-list">
+                      {cards.map((t) => (
+                        <li key={t.number} title={t.detail}>
+                          <button type="button" className="link-btn mono" onClick={() => fillTest(t)} disabled={Boolean(pending)}>
+                            {formatCardNumber(t.number)}
+                          </button>
+                          <span className="small muted">
+                            {' '}
+                            {t.kind === 'DOMESTIC' ? 'ATM nội địa' : BRAND_LABEL[t.brand as keyof typeof BRAND_LABEL] || t.brand} · {t.label}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </details>
+          )}
         </aside>
       </div>
     </div>

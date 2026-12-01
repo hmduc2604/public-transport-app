@@ -7,7 +7,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { MapView } from '../components/MapView';
+import { Icon } from '../components/Icon';
+import { MapView, stepCode } from '../components/MapView';
 import { LocationPicker, PickedLocation } from '../components/LocationPicker';
 import { RouteCard } from '../components/RouteCard';
 import { RouteSteps } from '../components/RouteSteps';
@@ -56,6 +57,11 @@ export default function MapPage() {
   const [error, setError] = useState<string | null>(null);
   const [focus, setFocus] = useState<[number, number] | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  // Xem lo trinh: mac dinh an tram / dia diem khac cho de nhin; buoc dang re chuot / dang chon
+  const [showNetwork, setShowNetwork] = useState(false);
+  const [hoverStep, setHoverStep] = useState<number | null>(null);
+  const [pinnedStep, setPinnedStep] = useState<number | null>(null);
+  const [fitStep, setFitStep] = useState<{ index: number; nonce: number } | null>(null);
 
   // 1. Tai du lieu ban do
   useEffect(() => {
@@ -111,6 +117,23 @@ export default function MapPage() {
     () => result?.routes.find((r) => r.id === selectedId) ?? result?.routes[0] ?? null,
     [result, selectedId],
   );
+  // Doi phuong an -> bo chon buoc cu
+  useEffect(() => {
+    setHoverStep(null);
+    setPinnedStep(null);
+    setFitStep(null);
+  }, [selected?.id]);
+  const activeStep = hoverStep ?? pinnedStep;
+  const selectStep = (i: number) => {
+    const same = pinnedStep === i;
+    setPinnedStep(same ? null : i);
+    setFitStep(same ? null : { index: i, nonce: Date.now() });
+    // Dien thoai: ban do nam tren danh sach -> cuon len de thay doan vua chon
+    if (!same && window.matchMedia('(max-width: 960px)').matches) {
+      document.querySelector('.map-area')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+  const networkVisible = !selected || showNetwork;
 
   // 3. Tim duong
   const search = useCallback(
@@ -270,7 +293,7 @@ export default function MapPage() {
                 Không kết nối được máy chủ chỉ đường – lộ trình đang vẽ theo đường thẳng ước lượng.
               </div>
             ) : (
-              <div className="results-note small muted">🛣️ Đường đi vẽ theo đường phố thực tế (OpenStreetMap · OSRM)</div>
+              <div className="results-note small muted">🛣️ Đường đi vẽ theo đường phố thật, Metro theo đường ray thật (OpenStreetMap, OSRM)</div>
             )}
             {result.routes.map((r) => (
               <RouteCard key={r.id} route={r} selected={selected?.id === r.id} onSelect={() => setSelectedId(r.id)} />
@@ -302,15 +325,23 @@ export default function MapPage() {
                 <strong>{selected.transfers}</strong>
               </div>
             </div>
-            <RouteSteps route={selected} originName={result.origin.name} destinationName={result.destination.name} />
+            <p className="muted small route-hint">Rê chuột vào từng bước để làm nổi đoạn đó trên bản đồ, bấm để phóng to tới đoạn đó.</p>
+            <RouteSteps
+              route={selected}
+              originName={result.origin.name}
+              destinationName={result.destination.name}
+              active={activeStep}
+              onHover={setHoverStep}
+              onSelect={selectStep}
+            />
             <div className="row gap wrap">
               {selected.modes.some((m) => m !== 'WALK') && (
                 <button className="btn btn-accent" onClick={buyTickets}>
-                  🎫 Mua vé cho lộ trình
+                  <Icon name="ticket" size={18} /> Mua vé cho lộ trình
                 </button>
               )}
               <button className="btn btn-ghost" onClick={saveTrip}>
-                💾 Lưu chuyến đi
+                <Icon name="history" size={18} /> Lưu chuyến đi
               </button>
             </div>
             {savedMsg && (
@@ -324,19 +355,51 @@ export default function MapPage() {
 
       <section className="map-area">
         <div className="map-legend">
-          {MODES.map((m) => (
-            <button
-              key={m}
-              className={`legend-btn${visibleModes.has(m) ? ' on' : ''}`}
-              style={{ ['--c' as any]: MODE_META[m].color }}
-              onClick={() => toggleMode(m)}
-            >
-              {MODE_META[m].icon} {MODE_META[m].short}
-            </button>
-          ))}
-          <button className={`legend-btn${showAttractions ? ' on' : ''}`} onClick={() => setShowAttractions((v) => !v)}>
-            📍 Địa điểm
-          </button>
+          {selected && !showNetwork ? (
+            <>
+              {/* Che do tap trung: chu thich cac chang cua lo trinh, bam de bay toi chang do */}
+              {selected.steps.map((st, i) =>
+                st.mode === 'WALK' ? null : (
+                  <button
+                    key={i}
+                    className={`legend-btn on route-key${activeStep === i ? ' active' : ''}`}
+                    style={{ ['--c' as any]: MODE_META[st.mode].color }}
+                    onClick={() => selectStep(i)}
+                    onMouseEnter={() => setHoverStep(i)}
+                    onMouseLeave={() => setHoverStep(null)}
+                    title={`${st.from.name} → ${st.to.name}`}
+                  >
+                    {MODE_META[st.mode].icon} {stepCode(st) || MODE_META[st.mode].short}
+                  </button>
+                ),
+              )}
+              {selected.steps.some((st) => st.mode === 'WALK') && <span className="legend-walk">Đi bộ</span>}
+              <button className="legend-btn legend-toggle" onClick={() => setShowNetwork(true)}>
+                Hiện các trạm khác
+              </button>
+            </>
+          ) : (
+            <>
+              {MODES.map((m) => (
+                <button
+                  key={m}
+                  className={`legend-btn${visibleModes.has(m) ? ' on' : ''}`}
+                  style={{ ['--c' as any]: MODE_META[m].color }}
+                  onClick={() => toggleMode(m)}
+                >
+                  {MODE_META[m].icon} {MODE_META[m].short}
+                </button>
+              ))}
+              <button className={`legend-btn${showAttractions ? ' on' : ''}`} onClick={() => setShowAttractions((v) => !v)}>
+                📍 Địa điểm
+              </button>
+              {selected && (
+                <button className="legend-btn legend-toggle" onClick={() => setShowNetwork(false)}>
+                  Chỉ hiện lộ trình
+                </button>
+              )}
+            </>
+          )}
         </div>
         {picking && <div className="map-picking-banner">Bấm lên bản đồ để chọn {picking === 'origin' ? 'điểm đi' : 'điểm đến'} · <button className="link-btn" onClick={() => setPicking(null)}>Hủy</button></div>}
         <MapView
@@ -346,6 +409,10 @@ export default function MapPage() {
           visibleModes={visibleModes}
           showAttractions={showAttractions}
           route={selected}
+          showNetwork={networkVisible}
+          activeStep={activeStep}
+          fitStep={fitStep}
+          onStepClick={selectStep}
           origin={origin?.place}
           destination={destination?.place}
           focus={focus}

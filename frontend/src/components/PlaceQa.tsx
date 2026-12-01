@@ -7,13 +7,15 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { aiApi } from '../services/aiApi';
 import { errorMessage } from '../services/api';
 import { Icon } from './Icon';
-import { RichText } from './RichText';
+import { RichText, SourceList } from './RichText';
+import { Citation } from '../types';
 
 interface QaItem {
   id: number;
   question: string;
   answer?: string;
   notice?: string;
+  sources?: Citation[];
   error?: string;
 }
 
@@ -49,7 +51,7 @@ export function PlaceQa({ attractionId, name }: { attractionId: number; name: st
     setBusy(true);
     try {
       const r = await aiApi.askPlace(attractionId, question, history);
-      setItems((xs) => xs.map((x) => (x.id === id ? { ...x, answer: r.answer, notice: r.notice } : x)));
+      setItems((xs) => xs.map((x) => (x.id === id ? { ...x, answer: r.answer, notice: r.notice, sources: r.sources } : x)));
       if (r.followUps.length) setSuggested(r.followUps);
     } catch (e) {
       setItems((xs) => xs.map((x) => (x.id === id ? { ...x, error: errorMessage(e) } : x)));
@@ -82,7 +84,8 @@ export function PlaceQa({ attractionId, name }: { attractionId: number; name: st
               <div className="qa-q">{it.question}</div>
               {it.answer ? (
                 <div className="qa-a">
-                  <RichText text={it.answer} />
+                  <RichText text={it.answer} sources={it.sources} />
+                  <SourceList sources={it.sources} />
                   {it.notice && <p className="muted small qa-notice">{it.notice}</p>}
                 </div>
               ) : it.error ? (

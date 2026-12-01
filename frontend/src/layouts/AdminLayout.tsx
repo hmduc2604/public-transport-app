@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { ThemeSwitch } from '../components/HeaderMenus';
 
 const GROUPS = [
   { title: 'Tổng quan', items: [{ to: '/admin', label: '📊 Dashboard', end: true }] },
@@ -24,7 +25,13 @@ const GROUPS = [
       { to: '/admin/tickets', label: '🔍 Vé & Soát vé' },
     ],
   },
-  { title: 'Hệ thống', items: [{ to: '/admin/users', label: '👥 Người dùng' }] },
+  {
+    title: 'Hệ thống',
+    items: [
+      { to: '/admin/users', label: '👥 Người dùng' },
+      { to: '/admin/knowledge', label: '🧠 Kho tri thức AI' },
+    ],
+  },
 ];
 
 export function AdminLayout() {
@@ -49,9 +56,10 @@ export function AdminLayout() {
           </div>
         ))}
         <div className="admin-side-foot">
+          <ThemeSwitch variant="compact" />
           <div className="small">{user?.fullName}</div>
           <Link to="/" className="small">
-            ← Về trang người dùng
+            Về trang người dùng
           </Link>
         </div>
       </aside>

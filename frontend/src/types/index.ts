@@ -42,21 +42,44 @@ export interface AuthResponse {
 export type VerifyChannel = 'EMAIL' | 'SMS';
 
 /** Ket qua buoc 1 dang ky: ma da gui, cho nguoi dung nhap */
+/** Ai gui ma: 'local' = backend tu gui ma 6 so, 'firebase' = Firebase Authentication */
+export type VerifyProvider = 'local' | 'firebase';
+
 export interface VerificationInfo {
   verificationId: string;
   channel: VerifyChannel;
+  provider?: VerifyProvider;
   /** email / SĐT da che bot (vd: ng****@gmail.com, 091****678) */
   destination: string;
   expiresInSeconds: number;
   resendInSeconds: number;
+  /** Firebase + SMS: so dien thoai dang +84... de Firebase SDK gui ma */
+  target?: string;
+  /** Firebase + EMAIL: email nay da duoc xac minh tu truoc */
+  alreadyVerified?: boolean;
+}
+
+/** Web config cua du an Firebase (thong tin cong khai) */
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  appId?: string;
 }
 
 export interface VerificationChannels {
   email: boolean;
   sms: boolean;
+  emailProvider?: VerifyProvider | null;
+  smsProvider?: VerifyProvider | null;
+  /** Co khi SMS gui bang Firebase */
+  firebase?: FirebaseWebConfig | null;
   ttlMinutes: number;
   resendSeconds: number;
 }
+
+/** Ket qua hoi trang thai email (Firebase): verified = true kem token dang nhap */
+export type FirebaseEmailStatus = { verified: false } | ({ verified: true } & AuthResponse);
 
 export interface RegisterInput {
   fullName: string;
@@ -351,10 +374,30 @@ export interface Bank {
   name: string;
 }
 
+/** The test cua cong thanh toan mo phong (che do thu nghiem) */
+export type TestCardOutcome = 'SUCCESS' | 'OTP' | 'PROCESSING' | 'DECLINED';
+export interface TestCard {
+  number: string;
+  kind: CardKind;
+  brand: string;
+  outcome: TestCardOutcome;
+  label: string;
+  detail: string;
+}
+export type BankScenario = 'PAY_FULL' | 'PAY_SHORT' | 'WRONG_CONTENT' | 'INSUFFICIENT' | 'PAY_LATE' | 'DUPLICATE' | 'LET_EXPIRE';
+export interface TestBankAccount {
+  accountNo: string;
+  holder: string;
+  scenario: BankScenario;
+  label: string;
+  detail: string;
+}
+
 export interface PaymentMethods {
   card: { enabled: boolean; simulated: boolean };
-  bankTransfer: { enabled: boolean; bankName: string | null; expiryMinutes: number; autoConfirm: boolean };
+  bankTransfer: { enabled: boolean; bankName: string | null; expiryMinutes: number; autoConfirm: boolean; sandboxReceiver?: boolean };
   banks: Bank[];
+  sandbox?: { enabled: boolean; otp: string | null; otpMaxAttempts: number; testCards: TestCard[]; testAccounts: TestBankAccount[] };
 }
 
 export interface CardPaymentInput {
@@ -371,8 +414,15 @@ export interface CardPaymentResult {
   paymentId: number;
   orderId: number;
   amount: number;
-  status: 'SUCCESS' | 'FAILED';
+  /** PENDING: can OTP (nextAction = 'OTP') hoac dang cho ngan hang xu ly (nextAction = 'WAIT') */
+  status: 'SUCCESS' | 'FAILED' | 'PENDING';
   message: string | null;
+  declineCode?: string | null;
+  nextAction?: 'OTP' | 'WAIT' | null;
+  otpAttemptsLeft?: number | null;
+  otpHint?: string | null;
+  expiresAt?: string | null;
+  secondsLeft?: number | null;
   cardBrand: string;
   cardLast4: string;
   ticketIds: number[];
@@ -399,6 +449,26 @@ export interface PaymentView {
   qrPayload: string | null;
   qrImage: string | null;
   ticketIds: number[];
+  /** Che do thu nghiem dang bat */
+  sandbox?: boolean;
+  /** Tai khoan nhan gia lap (chua cau hinh tai khoan that) - QR khong quet duoc bang app that */
+  sandboxReceiver?: boolean;
+  nextAction?: 'OTP' | 'WAIT' | null;
+  otpAttemptsLeft?: number | null;
+  otpHint?: string | null;
+}
+
+export interface OtpResult extends PaymentView {
+  message: string | null;
+  otpCorrect: boolean;
+}
+
+export interface SandboxBankResult {
+  scenario: BankScenario;
+  account: TestBankAccount | null;
+  message: string;
+  events: { step: string; result: Record<string, unknown> }[];
+  payment: PaymentView;
 }
 
 export interface PaymentSettings {
@@ -476,11 +546,23 @@ export interface AssistantPlaceCard {
   reason?: string;
 }
 
+/** Nguon tri thuc (RAG) duoc AI trich dan: [K1], [K2]... */
+export interface Citation {
+  id: string;
+  key: string;
+  title: string;
+  sourceType: 'ATTRACTION' | 'ROUTE' | 'TICKET' | 'GUIDE' | string;
+  sourceId: number | null;
+  url: string | null;
+}
+
 export interface AssistantReply {
   reply: string;
   routes: AssistantRouteSet[];
   places: AssistantPlaceCard[];
   ticketAdvice: TicketAdvice | null;
+  sources?: Citation[];
+  itinerary?: AssistantItineraryCard | null;
   toolCalls: { name: string; ok: boolean }[];
   model: string | null;
   elapsedMs: number;
@@ -577,4 +659,146 @@ export interface PlaceAnswer {
   notice?: string;
   model?: string | null;
   cached?: boolean;
+  sources?: Citation[];
+}
+
+/* ============================== Kiem tra & toi uu lich trinh ============================== */
+export type ItineraryGoal = 'SUNSET' | 'SUNRISE' | 'MEAL';
+export type IssueSeverity = 'high' | 'medium' | 'low' | 'info';
+
+export interface ItineraryStopInput {
+  place: string;
+  time?: string | null;
+  stayMinutes?: number | null;
+  goal?: ItineraryGoal | null;
+  fixed?: boolean;
+}
+
+export interface ItineraryCheckInput {
+  date?: string | null;
+  startTime?: string | null;
+  start?: string | null;
+  stops: ItineraryStopInput[];
+  preference?: RoutePreference;
+  returnToStart?: boolean;
+  optimize?: boolean;
+  explain?: boolean;
+}
+
+export interface ItineraryLeg {
+  fromName: string;
+  toName: string;
+  fromRef: string;
+  toRef: string;
+  minutes: number;
+  fare: number;
+  walking: number;
+  transfers: number;
+  summary: string;
+  modes: TransportMode[];
+  steps: { mode: TransportMode; routeCode?: string; instruction: string; minutes: number; waitMinutes?: number; fare: number; distance: number }[];
+  noRoute?: boolean;
+  lastService?: string | null;
+}
+
+export interface ItineraryIssue {
+  code: string;
+  severity: IssueSeverity;
+  stopIndex: number | null;
+  title: string;
+  detail: string;
+  suggestion?: string;
+}
+
+export interface ItineraryTimelineItem {
+  kind: 'start' | 'travel' | 'wait' | 'visit' | 'end';
+  from: string;
+  to: string;
+  minutes: number;
+  name: string;
+  stopIndex?: number;
+  ref?: string;
+  leg?: ItineraryLeg;
+  note?: string;
+  issues?: string[];
+}
+
+export interface ItineraryEvaluation {
+  order: number[];
+  score: number;
+  grade: 'excellent' | 'good' | 'fair' | 'poor';
+  gradeLabel: string;
+  issues: ItineraryIssue[];
+  timeline: ItineraryTimelineItem[];
+  totals: {
+    start: string;
+    end: string;
+    dayMinutes: number;
+    travelMinutes: number;
+    visitMinutes: number;
+    waitMinutes: number;
+    walkingMeters: number;
+    fare: number;
+    transfers: number;
+  };
+}
+
+export interface ItineraryStopInfo {
+  index: number;
+  ref: string;
+  name: string;
+  attractionId: number | null;
+  category: string | null;
+  imageUrl: string | null;
+  hoursSummary: string | null;
+  visitDuration: string | null;
+  recommendedStay: number;
+  stay: number;
+  stayGiven: boolean;
+  time: number | null;
+  goal: ItineraryGoal | null;
+  fixed: boolean;
+  latitude: number;
+  longitude: number;
+}
+
+export interface ItineraryCheckResult {
+  date: string;
+  weekday: string;
+  sunrise: string;
+  sunset: string;
+  preference: RoutePreference;
+  start: { ref: string; name: string } | null;
+  stops: ItineraryStopInfo[];
+  original: ItineraryEvaluation;
+  optimized: ItineraryEvaluation | null;
+  dropped: { stopIndex: number; name: string; reason: string }[];
+  improvement: { scoreGain: number; minutesSaved: number; changes: string[] } | null;
+  optimizer: { method: string; candidates: number; exploredNodes: number; matrixLegs: number; tookMs: number } | null;
+  review: { summary: string; advice: string[]; mode: 'ai' | 'basic'; model?: string | null; sources: Citation[] } | null;
+  warnings: string[];
+  tookMs: number;
+}
+
+export interface ParsedItinerary {
+  date: string | null;
+  startTime: string | null;
+  start: { ref: string; name: string; query: string } | null;
+  returnToStart: boolean;
+  preference: RoutePreference | null;
+  stops: { ref: string; name: string; query: string; time: string | null; stayMinutes: number | null; goal: ItineraryGoal | null }[];
+  unresolved: string[];
+  mode: 'ai' | 'basic';
+  model?: string | null;
+}
+
+/** The "kiem tra lich trinh" trong tro ly AI */
+export interface AssistantItineraryCard {
+  score: number;
+  gradeLabel: string;
+  optimizedScore: number | null;
+  end: string;
+  optimizedEnd: string | null;
+  issues: string[];
+  query: string;
 }

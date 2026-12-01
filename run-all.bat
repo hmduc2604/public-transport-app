@@ -88,7 +88,7 @@ call :log "Database OK"
 call :log "5/7 Ghi backend\.env"
 > "%ROOT%backend\.env" echo PORT=5000
 >> "%ROOT%backend\.env" echo NODE_ENV=development
->> "%ROOT%backend\.env" echo CORS_ORIGIN=http://localhost:5173
+>> "%ROOT%backend\.env" echo CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173
 >> "%ROOT%backend\.env" echo DB_SERVER=localhost
 >> "%ROOT%backend\.env" echo DB_PORT=1433
 >> "%ROOT%backend\.env" echo DB_INSTANCE=

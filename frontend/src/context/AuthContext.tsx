@@ -1,6 +1,6 @@
 /** Luu trang thai dang nhap toan ung dung (JWT luu trong localStorage) */
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { RegisterInput, User, VerificationInfo } from '../types';
+import { AuthResponse, RegisterInput, User, VerificationInfo } from '../types';
 import { authApi } from '../services/authApi';
 import { ApiError, setUnauthorizedHandler, tokenStore } from '../services/api';
 
@@ -13,6 +13,8 @@ interface AuthState {
   register: (data: RegisterInput) => Promise<VerificationInfo>;
   /** Dang ky buoc 2: nhap ma dung -> tao tai khoan va dang nhap */
   verifyRegistration: (verificationId: string, code: string) => Promise<User>;
+  /** Dang ky qua Firebase xong: luu token + nguoi dung backend tra ve */
+  acceptSession: (r: AuthResponse) => User;
   logout: () => void;
   refresh: () => Promise<void>;
   setUser: (u: User) => void;
@@ -67,6 +69,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return r.user;
       },
       register: (data) => authApi.register(data),
+      acceptSession: (r) => {
+        tokenStore.set(r.token);
+        setUser(r.user);
+        return r.user;
+      },
       verifyRegistration: async (verificationId, code) => {
         const r = await authApi.verifyRegistration(verificationId, code);
         tokenStore.set(r.token);

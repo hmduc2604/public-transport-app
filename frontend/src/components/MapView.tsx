@@ -3,14 +3,17 @@
  *  - Marker tram theo loai phuong tien (Bus / Metro / Xe dap / Xe dien)
  *  - Tram xe dap + xe dien CUNG VI TRI -> gop thanh 1 marker (popup liet ke ca 2)
  *  - Marker diem tham quan
- *  - Ve lo trinh (polyline) theo tung buoc, moi phuong tien 1 mau, di bo net dut
+ *  - Ve lo trinh (polyline) theo tung buoc, moi phuong tien 1 mau, di bo net cham
+ *  - Khi dang xem 1 lo trinh: an cac tram / dia diem khac (che do tap trung), duong co vien de noi
+ *    tren nen ban do, nhan "🚌 38" tai tram len xe, lam noi buoc dang chon va lam mo cac buoc khac
  */
-import { ReactNode, useEffect, useMemo } from 'react';
-import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { Fragment, ReactNode, useEffect, useMemo } from 'react';
+import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { Attraction, Place, RouteResult, Station, TransportMode } from '../types';
+import { Attraction, Place, RouteResult, RouteStep, Station, TransportMode } from '../types';
 import { MODE_META } from '../utils/modes';
 import { categoryIcon } from './AttractionCard';
+import { useTheme } from '../context/ThemeContext';
 
 export const HANOI_CENTER: [number, number] = [21.0315, 105.8455];
 
@@ -76,15 +79,48 @@ function ClickHandler({ onClick }: { onClick: (lat: number, lng: number) => void
   return null;
 }
 
-function FitTo({ points, focus }: { points: [number, number][]; focus?: [number, number] | null }) {
+/** Chua cho cac nut loc phuong tien o tren cung ban do */
+const FIT_PADDING = { paddingTopLeft: [40, 72] as L.PointTuple, paddingBottomRight: [40, 40] as L.PointTuple };
+
+function FitTo({
+  points,
+  focus,
+  stepPoints,
+}: {
+  points: [number, number][];
+  focus?: [number, number] | null;
+  stepPoints?: [number, number][] | null;
+}) {
   const map = useMap();
   useEffect(() => {
-    if (points.length >= 2) map.fitBounds(L.latLngBounds(points), { padding: [48, 48], maxZoom: 16 });
+    if (points.length >= 2) map.fitBounds(L.latLngBounds(points), { ...FIT_PADDING, maxZoom: 16 });
   }, [map, points]);
   useEffect(() => {
     if (focus) map.flyTo(focus, Math.max(map.getZoom(), 16), { duration: 0.6 });
   }, [map, focus]);
+  useEffect(() => {
+    if (stepPoints && stepPoints.length >= 2) map.flyToBounds(L.latLngBounds(stepPoints), { ...FIT_PADDING, maxZoom: 17, duration: 0.6 });
+    else if (stepPoints?.length === 1) map.flyTo(stepPoints[0], 17, { duration: 0.6 });
+  }, [map, stepPoints]);
   return null;
+}
+
+/** Ma tuyen ngan hien tren ban do: 38, 2A (METRO2A), khong co voi xe dap / xe dien */
+export function stepCode(step: RouteStep): string {
+  if (step.mode === 'BICYCLE' || step.mode === 'ELECTRIC_VEHICLE' || step.mode === 'WALK') return '';
+  return (step.routeCode ?? '').replace(/^METRO/, '');
+}
+
+/** Nhan tai tram len xe: "🚌 38", "🚇 2A", "🚲 Lấy xe" */
+function boardIcon(step: RouteStep, dim: boolean) {
+  const m = MODE_META[step.mode];
+  const code = stepCode(step) || 'Lấy xe';
+  return L.divIcon({
+    className: 'route-badge-wrap',
+    html: `<div class="route-badge${dim ? ' dim' : ''}" style="--c:${m.color}"><span>${m.icon}</span>${code}</div>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  });
 }
 
 export interface MapViewProps {
@@ -100,6 +136,13 @@ export interface MapViewProps {
   stationPopup?: (s: Station) => ReactNode;
   attractionPopup?: (a: Attraction) => ReactNode;
   className?: string;
+  /** false: an tram / dia diem khac, chi de lai lo trinh (mac dinh true) */
+  showNetwork?: boolean;
+  /** buoc dang duoc chon / re chuot: lam noi, cac buoc khac mo di */
+  activeStep?: number | null;
+  /** doi gia tri -> ban do bay toi buoc nay */
+  fitStep?: { index: number; nonce: number } | null;
+  onStepClick?: (index: number) => void;
 }
 
 export function MapView({
@@ -115,7 +158,20 @@ export function MapView({
   stationPopup,
   attractionPopup,
   className,
+  showNetwork = true,
+  activeStep = null,
+  fitStep = null,
+  onStepClick,
 }: MapViewProps) {
+  const { theme } = useTheme();
+  // Vien quanh duong di: tach duong khoi nen ban do (sang: trang, toi: xanh muc dam)
+  const casing = theme === 'dark' ? '#0b1322' : '#ffffff';
+  const stepPoints = useMemo(
+    () => (fitStep && route?.steps[fitStep.index] ? [...route.steps[fitStep.index].path] : null),
+    // nonce: bam lai cung 1 buoc van bay toi
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fitStep?.index, fitStep?.nonce, route],
+  );
   const routePoints = useMemo<[number, number][]>(() => {
     if (!route) {
       const pts: [number, number][] = [];
@@ -127,8 +183,8 @@ export function MapView({
   }, [route, origin, destination]);
 
   const stationGroups = useMemo(
-    () => groupByPosition(visibleModes ? stations.filter((s) => visibleModes.has(s.mode)) : stations),
-    [stations, visibleModes],
+    () => (showNetwork ? groupByPosition(visibleModes ? stations.filter((s) => visibleModes.has(s.mode)) : stations) : []),
+    [stations, visibleModes, showNetwork],
   );
 
   return (
@@ -138,7 +194,7 @@ export function MapView({
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       {onMapClick && <ClickHandler onClick={onMapClick} />}
-      <FitTo points={routePoints} focus={focus} />
+      <FitTo points={routePoints} focus={focus} stepPoints={stepPoints} />
 
       {stationGroups.map((group) => {
         const first = group[0];
@@ -190,7 +246,8 @@ export function MapView({
         );
       })}
 
-      {showAttractions &&
+      {showNetwork &&
+        showAttractions &&
         attractions.map((a) => (
           <Marker
             key={`a-${a.attractionId}`}
@@ -208,37 +265,105 @@ export function MapView({
           </Marker>
         ))}
 
-      {route?.steps.map((step, i) => (
-        <Polyline
-          key={`${route.id}-${i}`}
-          positions={step.path}
-          pathOptions={{
-            color: MODE_META[step.mode].color,
-            weight: step.mode === 'WALK' ? 4 : 7,
-            opacity: 0.9,
-            dashArray: step.mode === 'WALK' ? '2 10' : undefined,
-            lineCap: 'round',
-          }}
-        />
-      ))}
+      {/* Duong di: vien + net mau, buoc dang chon noi len, cac buoc khac mo di */}
+      {route?.steps.map((step, i) => {
+        const m = MODE_META[step.mode];
+        const walk = step.mode === 'WALK';
+        const on = activeStep === i;
+        const dim = activeStep !== null && !on;
+        const weight = (walk ? 5 : 7) + (on ? 2 : 0);
+        const code = stepCode(step);
+        return (
+          <Fragment key={`${route.id}-${i}`}>
+            <Polyline
+              positions={step.path}
+              interactive={false}
+              pathOptions={{ color: casing, weight: weight + 5, opacity: dim ? 0.3 : 0.95, lineCap: 'round', lineJoin: 'round' }}
+            />
+            <Polyline
+              positions={step.path}
+              eventHandlers={{ click: () => onStepClick?.(i) }}
+              pathOptions={{
+                color: m.color,
+                weight,
+                opacity: dim ? 0.3 : 1,
+                dashArray: walk ? '1 11' : undefined,
+                lineCap: 'round',
+                lineJoin: 'round',
+              }}
+            >
+              <Tooltip sticky>
+                <strong>
+                  {m.icon} {walk ? 'Đi bộ' : `${m.label}${code ? ` ${code}` : ''}`}
+                </strong>
+                {' '}
+                {step.duration} phút
+                <br />
+                {step.from.name} → {step.to.name}
+              </Tooltip>
+            </Polyline>
+          </Fragment>
+        );
+      })}
 
-      {route?.steps
-        .filter((s) => s.mode !== 'WALK')
-        .flatMap((s) => (s.stops ?? []).map((p, j) => ({ p, s, j })))
-        .map(({ p, s, j }) => (
+      {/* Tram dung giua: cham nho cung mau tuyen */}
+      {route?.steps.flatMap((s, i) =>
+        s.mode === 'WALK'
+          ? []
+          : (s.stops ?? []).slice(1, -1).map((p, j) => (
+              <Marker
+                key={`stop-${i}-${p.stationId ?? j}-${j}`}
+                position={[p.latitude, p.longitude]}
+                icon={pinIcon(`stop-${s.mode}`, '', MODE_META[s.mode].color, 12, 'pin-stop')}
+                opacity={activeStep !== null && activeStep !== i ? 0.35 : 1}
+              >
+                <Popup>
+                  <strong>{p.name}</strong>
+                  <div className="muted">
+                    {MODE_META[s.mode].icon} {MODE_META[s.mode].label} {stepCode(s)}
+                  </div>
+                </Popup>
+              </Marker>
+            )),
+      )}
+
+      {/* Tram len / xuong xe: vong tron to hon; tram len co nhan ma tuyen */}
+      {route?.steps.flatMap((s, i) => {
+        if (s.mode === 'WALK') return [];
+        const color = MODE_META[s.mode].color;
+        const dim = activeStep !== null && activeStep !== i;
+        return [
           <Marker
-            key={`stop-${s.routeCode}-${p.stationId}-${j}`}
-            position={[p.latitude, p.longitude]}
-            icon={pinIcon(`stop-${s.mode}`, '', MODE_META[s.mode].color, 14, 'pin-stop')}
+            key={`alight-${i}`}
+            position={[s.to.latitude, s.to.longitude]}
+            icon={pinIcon(`end-${s.mode}`, '', color, 18, 'pin-board')}
+            opacity={dim ? 0.35 : 1}
+            zIndexOffset={400}
           >
             <Popup>
-              <strong>{p.name}</strong>
-              <div className="muted">
-                {MODE_META[s.mode].icon} {s.routeCode}
-              </div>
+              <strong>Xuống: {s.to.name}</strong>
             </Popup>
-          </Marker>
-        ))}
+          </Marker>,
+          <Marker
+            key={`board-${i}`}
+            position={[s.from.latitude, s.from.longitude]}
+            icon={pinIcon(`end-${s.mode}`, '', color, 18, 'pin-board')}
+            opacity={dim ? 0.35 : 1}
+            zIndexOffset={500}
+          >
+            <Popup>
+              <strong>Lên: {s.from.name}</strong>
+            </Popup>
+          </Marker>,
+          <Marker
+            key={`badge-${i}`}
+            position={[s.from.latitude, s.from.longitude]}
+            icon={boardIcon(s, dim)}
+            zIndexOffset={600}
+            eventHandlers={{ click: () => onStepClick?.(i) }}
+          />,
+        ];
+      })}
 
       {origin && (
         <Marker position={[origin.latitude, origin.longitude]} icon={originIcon()} zIndexOffset={1000}>

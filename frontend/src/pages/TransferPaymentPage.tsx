@@ -17,6 +17,8 @@ import { OrderSummary } from '../components/payment/OrderSummary';
 import { PaymentSuccess } from '../components/payment/PaymentSuccess';
 import { formatDateTime, formatMoney } from '../utils/format';
 import { PaymentView } from '../types';
+import { Icon } from '../components/Icon';
+import { SandboxBankPanel } from '../components/payment/SandboxBankPanel';
 
 const POLL_MS = 4000;
 
@@ -49,6 +51,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export default function TransferPaymentPage() {
   const { orderId } = useParams();
   const { data: order, reload: reloadOrder } = useAsync(() => ticketApi.order(Number(orderId)), [orderId]);
+  const { data: methods } = useAsync(() => paymentApi.methods(), []);
   const [view, setView] = useState<PaymentView | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -142,8 +145,8 @@ export default function TransferPaymentPage() {
 
   const header = (
     <>
-      <Link to={`/payment/${orderId}`} className="small">
-        ← Đổi phương thức thanh toán
+      <Link to={`/payment/${orderId}`} className="back-link">
+        <Icon name="arrowLeft" size={16} /> Đổi phương thức thanh toán
       </Link>
       <h1>Chuyển khoản qua mã QR</h1>
     </>
@@ -192,7 +195,13 @@ export default function TransferPaymentPage() {
                     {timeUp && !notified && <div className="qr-expired">Hết hạn</div>}
                   </div>
                   <div className="qr-logos small">
-                    <b>VietQR</b> · Napas 247
+                    {view.sandboxReceiver ? (
+                      <span>Mã QR thử nghiệm · không quét bằng app ngân hàng</span>
+                    ) : (
+                      <>
+                        <b>VietQR</b> · Napas 247
+                      </>
+                    )}
                   </div>
                   {left !== null && !notified && (
                     <div className={`countdown${left < 120 ? ' urgent' : ''}`} aria-live="polite">
@@ -228,6 +237,14 @@ export default function TransferPaymentPage() {
                       Chuyển <b>đúng số tiền</b> và <b>giữ nguyên nội dung</b> để hệ thống nhận ra đơn của bạn.
                     </span>
                   </div>
+                  {view.sandboxReceiver && (
+                    <div className="alert alert-info small">
+                      <span>
+                        Đây là <b>tài khoản nhận giả lập</b> (chưa cấu hình tài khoản ngân hàng thật). Dùng bảng <b>Mô phỏng ngân hàng</b> để thử các
+                        tình huống chuyển khoản.
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -296,7 +313,12 @@ export default function TransferPaymentPage() {
             </div>
           )}
         </div>
-        <aside>{order && <OrderSummary order={order} compact />}</aside>
+        <aside>
+          {order && <OrderSummary order={order} compact />}
+          {view.sandbox && methods?.sandbox?.enabled && (
+            <SandboxBankPanel payment={view} accounts={methods.sandbox.testAccounts} onUpdate={apply} />
+          )}
+        </aside>
       </div>
     </div>
   );

@@ -24,6 +24,12 @@ export const schemas = {
     verificationId: { type: 'string', required: true, max: 36, label: 'Phiên xác nhận' },
   } as Schema,
 
+  /** Dang ky qua Firebase + SMS: ID token Firebase sau khi nhap dung ma */
+  firebaseSms: {
+    verificationId: { type: 'string', required: true, max: 36, label: 'Phiên xác nhận' },
+    idToken: { type: 'string', required: true, min: 20, max: 4096, label: 'Mã xác minh Firebase' },
+  } as Schema,
+
   /** Dang nhap bang email hoac so dien thoai (giu field 'email' cho client cu) */
   login: {
     identifier: { type: 'string', max: 150, label: 'Email hoặc số điện thoại' },

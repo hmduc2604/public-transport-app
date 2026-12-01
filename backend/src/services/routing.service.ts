@@ -87,6 +87,22 @@ export const routingService = {
     cached = null;
   },
 
+  /** Giai diem (tram / dia diem / toa do) -> toa do cu the (dung lai cho kiem tra lich trinh) */
+  resolve: (input: LocationInput, label: string) => resolveLocation(input, label),
+
+  /**
+   * Uoc luong NHANH 1 chang (chi Dijkstra, khong goi OSRM ve duong pho) - dung khi can rat nhieu chang,
+   * vd. ma tran thoi gian di chuyen giua moi cap diem cho bo toi uu lich trinh.
+   */
+  async quickPlan(origin: ResolvedLocation, destination: ResolvedLocation, departureMinutes: number, preference: RoutePreference = 'FASTEST') {
+    const net = await getNetwork();
+    const plan = planRoutes(net, { origin, destination, preference, departureMinutes: departureMinutes % 1440 });
+    const isLongWalk = (r: (typeof plan.candidates)[number]) =>
+      r.steps.every((st) => st.mode === 'WALK') && r.walkingDistance > ROUTING_CONFIG.maxDirectWalkM;
+    const usable = plan.candidates.filter((r) => !isLongWalk(r));
+    return rankRoutes(usable.length ? usable : plan.candidates, preference, 1)[0] ?? null;
+  },
+
   async networkInfo() {
     const net = await getNetwork();
     return {

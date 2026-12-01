@@ -35,6 +35,7 @@ const PAYMENT_FIELDS = `
   p.CardBrand AS cardBrand, p.CardLast4 AS cardLast4, p.TransferContent AS transferContent,
   p.ExpiresAt AS expiresAt, p.CustomerNotifiedAt AS customerNotifiedAt, p.ConfirmedBy AS confirmedBy,
   p.BankReference AS bankReference, p.Note AS note, p.CreatedAt AS createdAt, o.Status AS orderStatus,
+  p.SandboxScenario AS sandboxScenario, p.OtpAttempts AS otpAttempts,
   CASE WHEN p.ExpiresAt IS NULL THEN NULL ELSE DATEDIFF(SECOND, SYSDATETIME(), p.ExpiresAt) END AS secondsLeft`;
 
 type Tx = sql.Transaction;
@@ -75,12 +76,15 @@ async function markPaidAndIssueTickets(tx: Tx, orderId: number, buildTickets: Ti
   return ticketIds;
 }
 
-/** Huy cac giao dich chuyen khoan dang cho cua don (vd. khach doi sang tra bang the) */
-async function cancelPendingTransfers(tx: Tx | null, orderId: number, note: string) {
+/**
+ * Huy cac giao dich DANG CHO cua don (chuyen khoan cho tien ve, the cho OTP / cho ngan hang xu ly)
+ * - vd. khach doi sang tra bang the, don da duoc thanh toan bang giao dich khac, don bi huy.
+ */
+async function cancelPendingTransfers(tx: Tx | null, orderId: number, note: string, exceptPaymentId = 0) {
   const req = tx ? new sql.Request(tx) : (await getPool()).request();
-  await req.input('orderId', sql.Int, orderId).input('note', sql.NVarChar(255), note).query(`
+  await req.input('orderId', sql.Int, orderId).input('note', sql.NVarChar(255), note).input('except', sql.Int, exceptPaymentId).query(`
     UPDATE Payments SET Status = 'CANCELLED', Note = @note
-    WHERE OrderId = @orderId AND PaymentMethod = 'BANK_TRANSFER' AND Status = 'PENDING'`);
+    WHERE OrderId = @orderId AND Status = 'PENDING' AND PaymentId <> @except`);
 }
 
 export const paymentRepository = {
@@ -221,12 +225,10 @@ export const paymentRepository = {
         .input('ref', sql.VarChar(100), p.bankReference ?? null)
         .input('code', sql.VarChar(100), p.transactionCode).query(`
           UPDATE Payments SET Status = 'SUCCESS', PaidAt = SYSDATETIME(), ConfirmedBy = @by,
-                 BankReference = @ref, TransactionCode = @code
+                 BankReference = @ref, TransactionCode = @code, Note = NULL
           WHERE PaymentId = @id`);
-      // Cac giao dich CK khac cua cung don (neu co) -> huy
-      await new sql.Request(tx).input('orderId', sql.Int, pay.orderId).input('id', sql.Int, p.paymentId).query(`
-        UPDATE Payments SET Status = 'CANCELLED', Note = N'Đơn đã được thanh toán bằng giao dịch khác'
-        WHERE OrderId = @orderId AND PaymentId <> @id AND PaymentMethod = 'BANK_TRANSFER' AND Status = 'PENDING'`);
+      // Cac giao dich dang cho khac cua cung don (CK, the cho OTP...) -> huy
+      await cancelPendingTransfers(tx, pay.orderId, 'Đơn đã được thanh toán bằng giao dịch khác', p.paymentId);
       const ticketIds = await markPaidAndIssueTickets(tx, pay.orderId, p.buildTickets);
       return { paymentId: p.paymentId, orderId: pay.orderId as number, ticketIds };
     });
@@ -246,6 +248,124 @@ export const paymentRepository = {
   },
 
   cancelPendingForOrder: (orderId: number, note: string) => cancelPendingTransfers(null, orderId, note),
+
+  /* ============================== THE: GIAO DICH CHO (OTP / NGAN HANG XU LY) ============================== */
+  /** The can OTP hoac ngan hang chua tra ket qua -> Payment PENDING (han = ExpiresAt), CHUA sinh ve */
+  createPendingCard(p: {
+    orderId: number;
+    userId: number;
+    cardBrand: string;
+    cardLast4: string;
+    transactionCode: string;
+    scenario: string;
+    seconds: number;
+    note: string;
+  }) {
+    return withTransaction(async (tx) => {
+      const order = await lockPendingOrder(tx, p.orderId, p.userId);
+      const ins = await new sql.Request(tx)
+        .input('orderId', sql.Int, p.orderId)
+        .input('amount', sql.Decimal(12, 2), order.totalAmount)
+        .input('code', sql.VarChar(100), p.transactionCode)
+        .input('brand', sql.VarChar(20), p.cardBrand)
+        .input('last4', sql.VarChar(4), p.cardLast4)
+        .input('scenario', sql.VarChar(30), p.scenario)
+        .input('sec', sql.Int, p.seconds)
+        .input('note', sql.NVarChar(255), p.note).query(`
+          INSERT INTO Payments (OrderId, Amount, PaymentMethod, Status, TransactionCode, CardBrand, CardLast4,
+                                ExpiresAt, SandboxScenario, OtpAttempts, Note)
+          OUTPUT INSERTED.PaymentId AS id
+          VALUES (@orderId, @amount, 'CARD', 'PENDING', @code, @brand, @last4,
+                  DATEADD(SECOND, @sec, SYSDATETIME()), @scenario, 0, @note)`);
+      return { paymentId: ins.recordset[0].id as number, amount: order.totalAmount };
+    });
+  },
+
+  /**
+   * Ket thuc giao dich the dang cho: duyet -> SUCCESS + Order PAID + sinh ve; khong duyet -> FAILED.
+   * Don da duoc tra bang giao dich khac / da huy -> giao dich nay CANCELLED. Tra ve null neu khong con PENDING.
+   */
+  finalizeCard(p: { paymentId: number; approved: boolean; note?: string | null; buildTickets: TicketBuilder }) {
+    return withTransaction(async (tx) => {
+      const r = await new sql.Request(tx).input('id', sql.Int, p.paymentId).query(`
+        SELECT PaymentId AS paymentId, OrderId AS orderId, PaymentMethod AS method, Status AS status
+        FROM Payments WITH (UPDLOCK, ROWLOCK) WHERE PaymentId = @id`);
+      const pay = r.recordset[0];
+      if (!pay || pay.method !== 'CARD' || pay.status !== 'PENDING') return null;
+      const o = await new sql.Request(tx).input('id', sql.Int, pay.orderId).query(`
+        SELECT Status AS status FROM Orders WITH (UPDLOCK, ROWLOCK) WHERE OrderId = @id`);
+      const set = (status: string, note: string | null) =>
+        new sql.Request(tx).input('id', sql.Int, p.paymentId).input('status', sql.VarChar(20), status).input('note', sql.NVarChar(255), note).query(`
+          UPDATE Payments SET Status = @status, Note = @note,
+                 PaidAt = CASE WHEN @status = 'SUCCESS' THEN SYSDATETIME() ELSE PaidAt END
+          WHERE PaymentId = @id`);
+      if (o.recordset[0]?.status !== 'PENDING') {
+        await set('CANCELLED', o.recordset[0]?.status === 'PAID' ? 'Đơn đã được thanh toán bằng giao dịch khác' : 'Đơn hàng đã bị hủy');
+        return { status: 'CANCELLED' as const, ticketIds: [] as number[] };
+      }
+      if (!p.approved) {
+        await set('FAILED', p.note ?? 'Ngân hàng từ chối giao dịch');
+        return { status: 'FAILED' as const, ticketIds: [] as number[] };
+      }
+      await set('SUCCESS', null);
+      await cancelPendingTransfers(tx, pay.orderId, 'Khách đã thanh toán bằng thẻ', p.paymentId);
+      const ticketIds = await markPaidAndIssueTickets(tx, pay.orderId, p.buildTickets);
+      return { status: 'SUCCESS' as const, ticketIds };
+    });
+  },
+
+  /** Nhap sai OTP: tang so lan sai, tra ve so lan da sai */
+  async recordOtpFailure(paymentId: number) {
+    const pool = await getPool();
+    const r = await pool.request().input('id', sql.Int, paymentId).query(`
+      UPDATE Payments SET OtpAttempts = OtpAttempts + 1
+      OUTPUT INSERTED.OtpAttempts AS attempts
+      WHERE PaymentId = @id AND PaymentMethod = 'CARD' AND Status = 'PENDING'`);
+    return (r.recordset[0]?.attempts as number | undefined) ?? null;
+  },
+
+  /** Giao dich the dang cho da toi han (het han OTP / ngan hang da co ket qua) */
+  async dueCardPayments() {
+    const pool = await getPool();
+    const r = await pool.request().query(`
+      SELECT PaymentId AS paymentId, SandboxScenario AS scenario FROM Payments
+      WHERE PaymentMethod = 'CARD' AND Status = 'PENDING' AND ExpiresAt <= SYSDATETIME()`);
+    return r.recordset as { paymentId: number; scenario: string | null }[];
+  },
+
+  /** Khach huy giao dich the dang cho */
+  async cancelPendingCard(paymentId: number, note: string) {
+    const pool = await getPool();
+    const r = await pool.request().input('id', sql.Int, paymentId).input('note', sql.NVarChar(255), note).query(`
+      UPDATE Payments SET Status = 'CANCELLED', Note = @note
+      WHERE PaymentId = @id AND PaymentMethod = 'CARD' AND Status = 'PENDING'`);
+    return r.rowsAffected[0] > 0;
+  },
+
+  /** Het han nhap OTP -> EXPIRED */
+  async expireCard(paymentId: number, note: string) {
+    const pool = await getPool();
+    const r = await pool.request().input('id', sql.Int, paymentId).input('note', sql.NVarChar(255), note).query(`
+      UPDATE Payments SET Status = 'EXPIRED', Note = @note
+      WHERE PaymentId = @id AND PaymentMethod = 'CARD' AND Status = 'PENDING'`);
+    return r.rowsAffected[0] > 0;
+  },
+
+  /** Ghi chu cho giao dich con cho (vd. "da nhan 9.500d, con thieu...") de admin doi soat */
+  async addNote(paymentId: number, note: string) {
+    const pool = await getPool();
+    await pool.request().input('id', sql.Int, paymentId).input('note', sql.NVarChar(255), note.slice(0, 255)).query(`
+      UPDATE Payments SET Note = @note WHERE PaymentId = @id AND Status IN ('PENDING', 'EXPIRED')`);
+  },
+
+  /** (Sandbox) cho ma chuyen khoan het han ngay: dua han ve qua khu roi chay expireOverdue */
+  async forceExpireTransfer(paymentId: number) {
+    const pool = await getPool();
+    await pool.request().input('id', sql.Int, paymentId).query(`
+      UPDATE Payments SET ExpiresAt = DATEADD(SECOND, -1, SYSDATETIME()), CustomerNotifiedAt = NULL
+      WHERE PaymentId = @id AND PaymentMethod = 'BANK_TRANSFER' AND Status = 'PENDING'`);
+    await paymentRepository.expireOverdue();
+  },
 
   /* ============================== CAU HINH TAI KHOAN NHAN ============================== */
   async getSettings(): Promise<PaymentSettings> {

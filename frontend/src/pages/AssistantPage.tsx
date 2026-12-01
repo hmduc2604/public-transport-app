@@ -12,8 +12,8 @@ import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { aiApi } from '../services/aiApi';
 import { ApiError, errorMessage } from '../services/api';
-import { AssistantHistoryItem, AssistantPlaceCard, AssistantRouteSet, TicketAdvice } from '../types';
-import { RichText } from '../components/RichText';
+import { AssistantHistoryItem, AssistantItineraryCard, AssistantPlaceCard, AssistantRouteSet, Citation, TicketAdvice } from '../types';
+import { RichText, SourceList } from '../components/RichText';
 import { TicketAdviceView } from '../components/TicketAdvisor';
 import { Icon, IconName } from '../components/Icon';
 import { categoryIcon } from '../components/AttractionCard';
@@ -28,6 +28,8 @@ interface Msg {
   routes?: AssistantRouteSet[];
   places?: AssistantPlaceCard[];
   ticketAdvice?: TicketAdvice | null;
+  sources?: Citation[];
+  itinerary?: AssistantItineraryCard | null;
   tools?: { name: string; ok: boolean }[];
   meta?: string;
   /** Loi -> hien nut Thu lai voi cau hoi nay */
@@ -258,6 +260,8 @@ export default function AssistantPage() {
           routes: r.routes,
           places: r.places,
           ticketAdvice: r.ticketAdvice,
+          sources: r.sources ?? [],
+          itinerary: r.itinerary ?? null,
           tools: r.toolCalls,
           meta: `${(r.elapsedMs / 1000).toFixed(1).replace('.', ',')} giây${r.model ? ` · ${r.model}` : ''}`,
         },
@@ -395,7 +399,8 @@ export default function AssistantPage() {
                   </div>
                   <div className="ai-bot-col">
                     <div className={`ai-bubble${m.retry ? ' ai-bubble-error' : ''}`}>
-                      <RichText text={m.text} />
+                      <RichText text={m.text} sources={m.sources} />
+                      <SourceList sources={m.sources} />
                       {m.retry && (
                         <button className="btn btn-ghost btn-sm" onClick={() => retry(m)} disabled={busy}>
                           Thử lại
@@ -405,6 +410,31 @@ export default function AssistantPage() {
                     {m.routes?.map((set) => <AiRouteCard key={set.id} set={set} />)}
                     {m.places && m.places.length > 0 && <AiPlaces places={m.places} />}
                     {m.ticketAdvice && m.ticketAdvice.items.length > 0 && <TicketAdviceView a={m.ticketAdvice} compact />}
+                    {m.itinerary && (
+                      <div className="card ai-itin">
+                        <div>
+                          <b>
+                            Kiểm tra lịch trình: {m.itinerary.score}/100 · {m.itinerary.gradeLabel}
+                          </b>
+                          {m.itinerary.optimizedScore !== null && (
+                            <span className="small muted">
+                              {' '}
+                              → đề xuất {m.itinerary.optimizedScore}/100, xong lúc {m.itinerary.optimizedEnd}
+                            </span>
+                          )}
+                          {m.itinerary.issues.length > 0 && (
+                            <ul className="small">
+                              {m.itinerary.issues.map((x) => (
+                                <li key={x}>{x}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <Link className="btn btn-primary btn-sm" to={`/itinerary?${m.itinerary.query}&auto=1`}>
+                          Xem chi tiết
+                        </Link>
+                      </div>
+                    )}
                     {(m.tools?.length || m.meta) && (
                       <div className="ai-meta">
                         {m.tools && m.tools.length > 0 && <span>Đã tra: {toolSummary(m.tools)}</span>}

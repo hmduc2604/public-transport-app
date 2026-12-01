@@ -349,6 +349,9 @@ CREATE TABLE Payments (
     BankReference      VARCHAR(100)  NULL,     -- ma giao dich ngan hang
     Note               NVARCHAR(255) NULL,
     CreatedAt          DATETIME2     NOT NULL DEFAULT SYSDATETIME(),
+    -- Thanh toan thu nghiem (sandbox): kich ban the dang cho (OTP / ngan hang xu ly) + so lan sai OTP
+    SandboxScenario    VARCHAR(30)   NULL,
+    OtpAttempts        INT           NOT NULL CONSTRAINT DF_Payments_OtpAttempts DEFAULT 0,
     CONSTRAINT FK_Payments_Orders FOREIGN KEY (OrderId) REFERENCES Orders(OrderId),
     CONSTRAINT CK_Payments_Method CHECK (PaymentMethod IN ('CARD', 'BANK_TRANSFER', 'MOCK')),
     CONSTRAINT CK_Payments_Status CHECK (Status IN ('PENDING', 'SUCCESS', 'FAILED', 'EXPIRED', 'CANCELLED'))
@@ -436,6 +439,23 @@ CREATE TABLE AttractionViews (
 GO
 
 /* ---------------------------------------------------------------------
+   20. KnowledgeChunks  (AI - RAG: kho tri thuc chia doan + vector embedding)
+   --------------------------------------------------------------------- */
+CREATE TABLE KnowledgeChunks (
+    ChunkKey    VARCHAR(120)  NOT NULL PRIMARY KEY,
+    SourceType  VARCHAR(20)   NOT NULL,
+    SourceId    INT           NULL,
+    Title       NVARCHAR(300) NOT NULL,
+    Content     NVARCHAR(MAX) NOT NULL,
+    ContentHash CHAR(64)      NOT NULL,
+    Model       VARCHAR(100)  NULL,
+    Dimensions  INT           NULL,
+    Vector      NVARCHAR(MAX) NULL,
+    UpdatedAt   DATETIME2     NOT NULL DEFAULT SYSDATETIME()
+);
+GO
+
+/* ---------------------------------------------------------------------
    INDEX - toi uu cac truy van hay dung
    --------------------------------------------------------------------- */
 CREATE INDEX IX_Stations_TransportType       ON Stations(TransportTypeId);
@@ -466,7 +486,7 @@ CREATE INDEX IX_AttractionViews_User          ON AttractionViews(UserId, ViewedA
 CREATE INDEX IX_AttractionViews_Attraction    ON AttractionViews(AttractionId);
 GO
 
-/* Kiem tra: phai co 22 bang */
+/* Kiem tra: phai co 23 bang */
 SELECT TABLE_NAME
 FROM INFORMATION_SCHEMA.TABLES
 WHERE TABLE_TYPE = 'BASE TABLE'

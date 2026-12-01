@@ -277,6 +277,23 @@ Gemini chỉ tách mô tả thành số liệu (công cụ `record_travel_habit`
 
 Ngữ cảnh gửi Gemini chỉ gồm dữ liệu của địa điểm (giới thiệu, lịch sử, giờ mở cửa, giá vé, điểm nổi bật, thông tin nhanh, mốc lịch sử, kinh nghiệm, trạm gần kèm tuyến, địa điểm lân cận) và trạng thái mở cửa lúc hỏi (giờ theo mùa, ngày nghỉ – `utils/openingHours.ts`). Câu trả lời được cache 30 phút (trừ câu hỏi về "bây giờ / hôm nay"). Gemini lỗi → trả lời theo từ khóa, kèm `notice`.
 
+## 8. Thanh toán thử nghiệm, RAG, kiểm tra lịch trình (12/2026)
+
+| Method | Endpoint | Auth | Mô tả |
+|---|---|---|---|
+| GET | `/payments/methods` | – | Thêm `sandbox: { enabled, otp, testCards[], testAccounts[] }` (chỉ có dữ liệu khi `PAYMENT_SANDBOX` bật) |
+| POST | `/payments/card` | user | Kết quả thêm `status: 'PENDING'` + `nextAction: 'OTP' \| 'WAIT'`, `declineCode` khi bị từ chối |
+| POST | `/payments/:id/otp` | user | `{ otp }` xác thực 3-D Secure (sai tối đa 3 lần, hạn 5 phút) |
+| POST | `/payments/:id/cancel` | user | Hủy giao dịch thẻ đang chờ → `CANCELLED` |
+| POST | `/payments/:id/sandbox/bank` | user | `{ account }` mô phỏng chuyển khoản từ tài khoản test (`EXPIRE` = cho mã hết hạn); 403 `SANDBOX_DISABLED` khi tắt |
+| POST | `/itinerary/parse` | tùy chọn | `{ text }` → AI đọc lịch trình viết tự do |
+| POST | `/itinerary/check` | tùy chọn | `{ date?, startTime?, start?, stops: [{ place, time?, stayMinutes?, goal?, fixed? }], preference?, returnToStart?, optimize?, explain? }` → `{ original, optimized, dropped, improvement, optimizer, review, ... }` |
+| GET | `/admin/knowledge` | admin | Thống kê kho tri thức RAG |
+| GET | `/admin/knowledge/search?q=&k=&type=&raw=` | admin | Thử truy xuất (điểm cosine, BM25, RRF) |
+| POST | `/admin/knowledge/reindex` | admin | Lập lại chỉ mục |
+
+`POST /assistant/chat` trả thêm `sources: [{ id, title, url, ... }]` (nguồn RAG được trích) và `itinerary` (thẻ kiểm tra lịch trình khi AI gọi `check_itinerary`). `POST /attractions/:id/ask` trả thêm `sources`.
+
 ## Ghi chú cho cả nhóm
 - JSON dùng **camelCase** (`stationId`, `stationName`...), repository đã alias từ cột PascalCase của SQL Server. Code cũ đọc `StationId` cần đổi sang `stationId`.
 - Ngày giờ trả về dạng ISO; giờ trong lịch trình (`departureTime`) dạng `"HH:mm"`.
