@@ -8,6 +8,7 @@ import ticketRoutes from './ticket.routes';
 import paymentRoutes from './payment.routes';
 import adminRoutes from './admin.routes';
 import assistantRoutes from './assistant.routes';
+import itineraryRoutes from './itinerary.routes';
 
 const api = Router();
 
@@ -22,6 +23,7 @@ api.use(routingRoutes);
 api.use(ticketRoutes);
 api.use(paymentRoutes);
 api.use(assistantRoutes);
+api.use(itineraryRoutes);
 api.use('/admin', adminRoutes);
 
 export default api;

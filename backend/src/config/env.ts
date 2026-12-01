@@ -77,6 +77,12 @@ export const env = {
    */
   payment: {
     sepayApiKey: process.env.SEPAY_API_KEY || '',
+    /**
+     * Che do THU NGHIEM (sandbox): the test + tai khoan ngan hang test de mo phong moi trang thai thanh toan
+     * (thanh cong, tu choi, OTP, cho xu ly, chuyen thieu, het han...). Mac dinh BAT khi chay dev,
+     * TAT khi NODE_ENV=production (khong ai dung "tai khoan test" de lay ve mien phi).
+     */
+    sandbox: bool('PAYMENT_SANDBOX', (process.env.NODE_ENV || 'development') !== 'production'),
   },
 
   /**

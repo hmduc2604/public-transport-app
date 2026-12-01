@@ -1416,3 +1416,129 @@ textarea.input { resize: vertical; }
   .nav-link .icon { display: none; }
   .topbar { gap: 0.9rem; }
 }
+
+/* ===================== Thanh toan thu nghiem (sandbox): OTP, cho xu ly, the / tai khoan test ===================== */
+.text-danger { color: var(--danger); }
+.card-pending { display: flex; flex-direction: column; gap: 0.75rem; align-self: start; }
+.card-pending h3 { margin: 0; }
+.pending-head { display: flex; gap: 0.9rem; align-items: flex-start; }
+.pending-head p { margin: 0.25rem 0 0; }
+.spinner-lg { width: 28px; height: 28px; border-width: 3px; flex: none; margin-top: 0.15rem; }
+.pending-meter { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.pending-meter span { display: block; height: 100%; background: var(--info); border-radius: inherit; transition: width 1s linear; }
+.otp-bank { align-self: flex-start; padding: 0.2rem 0.6rem; border-radius: 6px; background: var(--brand); color: #fff; font-weight: 600; letter-spacing: 0.02em; }
+.otp-input { font-size: 1.6rem; letter-spacing: 0.5em; text-align: center; padding-block: 0.6rem; }
+.test-card-group { margin-top: 0.7rem; }
+.test-card-group .plain-list { margin: 0.35rem 0 0; }
+.outcome-tag { display: inline-block; font-size: 0.74rem; font-weight: 700; padding: 0.12rem 0.55rem; border-radius: 999px; border: 1px solid transparent; }
+.outcome-success { background: var(--success-bg); color: var(--success-fg); border-color: var(--success-line); }
+.outcome-otp { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-line); }
+.outcome-processing { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-line); }
+.outcome-declined { background: var(--danger-bg); color: var(--danger-fg); border-color: var(--danger-line); }
+.sandbox-panel h3 { margin: 0 0 0.3rem; }
+.sandbox-accounts { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-direction: column; }
+.sandbox-accounts li { display: flex; gap: 0.75rem; justify-content: space-between; align-items: center; padding: 0.6rem 0; border-top: 1px solid var(--line-soft); }
+.sandbox-accounts li:first-child { border-top: none; }
+.sandbox-accounts .btn { flex: none; }
+.sandbox-result { margin-top: 0.7rem; padding: 0.7rem 0.8rem; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.4rem; }
+.sandbox-result ol { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.2rem; word-break: break-word; }
+
+/* ===================== RAG: trich nguon + kho tri thuc ===================== */
+.cite { display: inline-flex; align-items: center; justify-content: center; min-width: 1.15rem; height: 1.15rem; padding: 0 0.25rem; margin-left: 0.15rem; border-radius: 6px; background: var(--selected); color: var(--ink-2); font-size: 0.68rem; font-weight: 700; vertical-align: super; line-height: 1; cursor: help; }
+.cite-list { margin-top: 0.6rem; padding-top: 0.5rem; border-top: 1px dashed var(--line); font-size: 0.8rem; color: var(--muted); }
+.cite-list-title { font-weight: 700; color: var(--heading); }
+.cite-list ol { margin: 0.25rem 0 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.1rem; }
+.cite-list a { color: var(--link); }
+.kb-input { flex: 1 1 320px; }
+.kb-examples { margin-top: 0.7rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.kb-row { cursor: pointer; }
+.kb-clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 680px; }
+.kb-took { padding: 0 0.85rem 0.7rem; margin: 0.5rem 0 0; }
+
+/* ===================== Kiem tra & toi uu lich trinh ===================== */
+.itin-head { max-width: 760px; margin-bottom: 1rem; }
+.itin-head p { margin: 0.3rem 0 0; }
+.itin-layout { display: grid; grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); gap: 1.2rem; align-items: start; }
+.itin-form { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 0.7rem; }
+.itin-form .field { margin: 0; }
+.itin-text { resize: vertical; min-height: 130px; line-height: 1.5; }
+.itin-examples { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
+.itin-examples .chip-btn { text-align: left; white-space: normal; }
+.itin-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }
+.itin-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 0.5rem; align-items: start; padding: 0.55rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.itin-no { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; font-size: 0.78rem; font-weight: 700; margin-top: 0.45rem; }
+.itin-row-main { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.itin-row-opts { display: grid; grid-template-columns: 96px 78px minmax(0, 1fr); gap: 0.35rem; }
+.itin-row-opts .input { padding-inline: 0.45rem; font-size: 0.86rem; }
+.itin-row-tools { display: grid; grid-template-columns: repeat(2, 30px); gap: 0.15rem; }
+.itin-row-tools .icon-btn { width: 30px; height: 30px; font-size: 0.85rem; }
+.itin-row-tools .icon-btn.on { background: var(--selected); outline: 1px solid var(--ink-2); }
+.itin-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--line-soft); }
+.itin-start, .itin-return { grid-column: 1 / -1; }
+.itin-start .row .input { flex: 1; }
+.itin-result { display: flex; flex-direction: column; min-width: 0; scroll-margin-top: 84px; }
+.itin-empty h3 { margin-top: 0; }
+.itin-checks { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; }
+
+.itin-score { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; border-left: 6px solid var(--muted); }
+.itin-score.grade-excellent { border-left-color: var(--success); }
+.itin-score.grade-good { border-left-color: var(--info); }
+.itin-score.grade-fair { border-left-color: var(--ochre); }
+.itin-score.grade-poor { border-left-color: var(--danger); }
+.itin-score-main { display: flex; align-items: center; gap: 0.9rem; }
+.itin-score-num { font-size: 2.8rem; font-weight: 800; line-height: 1; color: var(--heading); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.itin-score-num small { font-size: 0.95rem; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.itin-grade { font-weight: 700; font-size: 1.1rem; color: var(--heading); }
+.itin-stats { display: grid; grid-template-columns: repeat(4, auto); gap: 0.3rem 1.4rem; margin: 0; }
+.itin-stats dt { font-size: 0.76rem; color: var(--muted); }
+.itin-stats dd { margin: 0; font-weight: 700; color: var(--heading); font-variant-numeric: tabular-nums; }
+.itin-better { border-color: var(--success-line); background: var(--success-bg); color: var(--success-fg); }
+.itin-better ul { margin: 0.5rem 0 0; padding-left: 1.1rem; }
+.itin-better .muted { color: inherit; opacity: 0.8; }
+.itin-review-head { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; color: var(--ink-2); margin-bottom: 0.3rem; }
+.itin-review .ai-text p { margin: 0.2rem 0; }
+.itin-view { margin-bottom: 0.9rem; }
+.itin-tech { margin: 0 0 1rem; }
+
+/* Dong thoi gian dang "tuyen giao thong" */
+.itl { list-style: none; margin: 0; padding: 0; }
+.itl-row { display: grid; grid-template-columns: 48px 30px minmax(0, 1fr); column-gap: 0.6rem; align-items: stretch; }
+.itl-time { font-size: 0.82rem; font-variant-numeric: tabular-nums; padding-top: 0.2rem; text-align: right; }
+.itl-node { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; font-weight: 800; background: var(--surface); color: var(--heading); border: 3px solid var(--heading); justify-self: center; position: relative; z-index: 1; }
+.itl-node.itl-terminal { width: 18px; height: 18px; border-width: 4px; margin-top: 0.15rem; background: var(--heading); }
+.itl-node.sev-high { border-color: var(--danger); color: var(--danger); }
+.itl-node.sev-medium { border-color: var(--ochre); color: var(--ochre-ink); }
+.itl-node.sev-low, .itl-node.sev-info { border-color: var(--info); }
+.itl-rail-seg { width: 6px; justify-self: center; display: flex; flex-direction: column; gap: 2px; padding: 3px 0; }
+.itl-piece { display: block; border-radius: 3px; min-height: 8px; border-left: 0 solid; }
+.itl-piece.walk { background: transparent; border-left: 3px dotted; margin-left: 1.5px; border-radius: 0; }
+.itl-rail-seg.wait { min-height: 34px; border-left: 3px dashed var(--line-strong); width: 0; }
+.itl-body { padding: 0.15rem 0 0.9rem; min-width: 0; }
+.itl-travel .itl-body { padding: 0.55rem 0 0.75rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.itl-wait .itl-body { padding: 0.5rem 0; }
+.itl-title { line-height: 1.35; }
+.itl-flag { display: inline-block; margin: 0.25rem 0.3rem 0 0; font-size: 0.76rem; font-weight: 600; padding: 0.1rem 0.5rem; border-radius: 6px; border: 1px solid; }
+.sev-high.itl-flag, .issue.sev-high .issue-sev { background: var(--danger-bg); color: var(--danger-fg); border-color: var(--danger-line); }
+.sev-medium.itl-flag, .issue.sev-medium .issue-sev { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-line); }
+.sev-low.itl-flag, .issue.sev-low .issue-sev { background: var(--info-bg); color: var(--info-fg); border-color: var(--info-line); }
+.sev-info.itl-flag, .issue.sev-info .issue-sev { background: var(--neutral-bg); color: var(--muted); border-color: var(--line); }
+.issue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.issue { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 0.7rem; padding: 0.6rem 0; border-top: 1px solid var(--line-soft); }
+.issue:first-child { border-top: none; }
+.issue-sev { align-self: start; text-align: center; font-size: 0.74rem; font-weight: 700; padding: 0.15rem 0.4rem; border-radius: 6px; border: 1px solid; }
+.ai-itin { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: center; justify-content: space-between; }
+.ai-itin ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+
+@media (max-width: 980px) {
+  .itin-layout { grid-template-columns: 1fr; }
+  .itin-form { position: static; }
+}
+@media (max-width: 560px) {
+  .itin-stats { grid-template-columns: repeat(2, auto); }
+  .itin-row-opts { grid-template-columns: 1fr 1fr; }
+  .itin-row-opts select { grid-column: 1 / -1; }
+  .issue { grid-template-columns: 1fr; gap: 0.3rem; }
+  .issue-sev { justify-self: start; }
+}
+.itin-pin:not(.on) { filter: grayscale(1); opacity: 0.45; }
+.itin-pin:not(.on):hover { opacity: 0.8; }

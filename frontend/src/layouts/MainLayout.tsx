@@ -20,6 +20,7 @@ export function MainLayout() {
     { to: '/', label: 'Khám phá', icon: 'compass', end: true },
     { to: '/map', label: 'Tìm đường', icon: 'map' },
     { to: '/assistant', label: 'Trợ lý AI', icon: 'sparkles' },
+    { to: '/itinerary', label: 'Lịch trình', icon: 'clock' },
     { to: '/tickets/buy', label: 'Mua vé', icon: 'ticket' },
     ...(user
       ? [

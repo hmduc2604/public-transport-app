@@ -18,6 +18,7 @@ import HomePage from './pages/HomePage';
 import AttractionDetailPage from './pages/AttractionDetailPage';
 import MapPage from './pages/MapPage';
 import AssistantPage from './pages/AssistantPage';
+import ItineraryPage from './pages/ItineraryPage';
 import BuyTicketPage from './pages/BuyTicketPage';
 import PaymentPage from './pages/PaymentPage';
 import CardPaymentPage from './pages/CardPaymentPage';
@@ -33,6 +34,7 @@ import UsersPage from './pages/admin/UsersPage';
 import OrdersPage from './pages/admin/OrdersPage';
 import TicketsAdminPage from './pages/admin/TicketsAdminPage';
 import PaymentsAdminPage from './pages/admin/PaymentsAdminPage';
+import KnowledgePage from './pages/admin/KnowledgePage';
 import {
   AttractionsAdminPage,
   FareRulesPage,
@@ -100,6 +102,7 @@ export default function App() {
         <Route path="/history" element={auth(<HistoryPage />)} />
         <Route path="/profile" element={auth(<ProfilePage />)} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/itinerary" element={<ItineraryPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 
@@ -125,6 +128,7 @@ export default function App() {
         <Route path="orders" element={<OrdersPage />} />
         <Route path="tickets" element={<TicketsAdminPage />} />
         <Route path="payments" element={<PaymentsAdminPage />} />
+        <Route path="knowledge" element={<KnowledgePage />} />
       </Route>
     </Routes>
   );

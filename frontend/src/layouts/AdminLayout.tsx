@@ -25,7 +25,13 @@ const GROUPS = [
       { to: '/admin/tickets', label: '🔍 Vé & Soát vé' },
     ],
   },
-  { title: 'Hệ thống', items: [{ to: '/admin/users', label: '👥 Người dùng' }] },
+  {
+    title: 'Hệ thống',
+    items: [
+      { to: '/admin/users', label: '👥 Người dùng' },
+      { to: '/admin/knowledge', label: '🧠 Kho tri thức AI' },
+    ],
+  },
 ];
 
 export function AdminLayout() {

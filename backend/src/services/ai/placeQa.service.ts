@@ -18,6 +18,9 @@ import { gemini, GeminiContent } from './gemini.client';
 import { recommendationService } from '../recommendation.service';
 import { minutesToTime, timeToMinutes, currentHanoiTime } from '../../utils/time';
 import { openingDay } from '../../utils/openingHours';
+import { knowledgeBase } from './rag/knowledgeBase.service';
+import { Citation, CitationRegistry } from './rag/citations';
+import { placeQaSystemPrompt } from './prompts';
 
 export interface PlaceAnswer {
   answer: string;
@@ -26,6 +29,8 @@ export interface PlaceAnswer {
   notice?: string;
   model?: string | null;
   cached?: boolean;
+  /** Nguon tri thuc bo sung (RAG) duoc trich trong cau tra loi */
+  sources?: Citation[];
 }
 
 export interface PlaceQaHistory {
@@ -216,28 +221,20 @@ export const placeQaService = {
     });
     if (!gemini.configured()) return basic('Chưa cấu hình GEMINI_API_KEY: câu trả lời lấy trực tiếp từ thông tin địa điểm.');
 
+    // RAG: tri thuc BO SUNG ngoai dia diem nay (ve xe, thanh toan, tuyen, dia diem khac) - du lieu cua chinh
+    // dia diem da nam tron trong DU LIEU DIA DIEM nen loai ra de khong trung lap
+    const citations = new CitationRegistry();
+    const retrieved = await knowledgeBase.search(question, { k: 3, excludeAttractionIds: [a.attractionId] }).catch(() => []);
+    const ragBlock = citations.block(citations.add(retrieved), 800);
+
     const cacheKey =
       history.length === 0 && !TIME_SENSITIVE.test(asked)
-        ? `${a.attractionId}:${crypto.createHash('sha1').update(context).digest('hex').slice(0, 12)}:${asked}`
+        ? `${a.attractionId}:${crypto.createHash('sha1').update(context + ragBlock).digest('hex').slice(0, 12)}:${asked}`
         : null;
     const hit = cacheKey ? cacheGet(cacheKey) : null;
     if (hit) return { ...hit, cached: true };
 
-    const system = [
-      `Bạn là hướng dẫn viên của HanoiGo, trả lời câu hỏi của khách về địa điểm "${a.name}" ở Hà Nội.`,
-      `Bây giờ ở Hà Nội: ${now.label}.${status ? ` Theo giờ mở cửa, lúc này địa điểm ${status}.` : ''}`,
-      'QUY TẮC:',
-      '1. CHỈ dùng thông tin trong phần DỮ LIỆU bên dưới và giờ hiện tại. Không bịa thêm giờ mở cửa, giá vé, sự kiện, năm, số liệu hay tên tuyến xe.',
-      '2. Dữ liệu không có câu trả lời thì nói rõ "HanoiGo chưa có thông tin này" rồi gợi ý điều liên quan mà dữ liệu có.',
-      '3. Hỏi còn mở cửa không: dựa vào trạng thái lúc này ở trên (đã tính mùa hè / mùa đông và ngày nghỉ). Không có trạng thái thì tự xét giờ mở cửa theo hôm nay (mùa đông thường từ tháng 11 đến tháng 3), nói rõ nếu không chắc.',
-      '4. Hỏi cách đi đến: nêu trạm gần nhất, tuyến, số phút đi bộ và nhắc bấm nút "Tìm đường đến đây" để có lộ trình từ vị trí của khách.',
-      '5. Câu hỏi không liên quan đến địa điểm, tham quan hay đi lại thì từ chối lịch sự trong 1 câu.',
-      '6. Trả lời ngắn gọn, thân thiện, bằng ngôn ngữ của câu hỏi (mặc định tiếng Việt). Chỉ dùng **in đậm** và gạch đầu dòng "- ", không bảng, tiêu đề, liên kết.',
-      '7. Luôn trả lời bằng cách gọi hàm answer.',
-      '',
-      'DỮ LIỆU:',
-      context,
-    ].join('\n');
+    const system = placeQaSystemPrompt({ placeName: a.name, nowLabel: now.label, status, context, ragBlock });
 
     const contents: GeminiContent[] = [];
     for (const h of history) {
@@ -263,11 +260,18 @@ export const placeQaService = {
               .join('')
               .trim();
       if (!text) return basic('Trợ lý AI chưa trả lời được, đây là thông tin có sẵn của địa điểm.');
+      const answer = citations.clean(text);
       const followUps = (Array.isArray(args.follow_ups) ? args.follow_ups : [])
         .filter((q: unknown): q is string => typeof q === 'string' && q.trim().length > 1 && fold(q) !== asked)
         .map((q: string) => q.trim().slice(0, 120))
         .slice(0, 3);
-      const value: PlaceAnswer = { answer: text, followUps: followUps.length ? followUps : followDefault, mode: 'ai', model: r.model };
+      const value: PlaceAnswer = {
+        answer,
+        followUps: followUps.length ? followUps : followDefault,
+        mode: 'ai',
+        model: r.model,
+        sources: citations.cited(answer),
+      };
       if (cacheKey) cacheSet(cacheKey, value);
       console.log(`[AI] hoi dap dia diem #${a.attractionId} user=${input.userId} model=${r.model}`);
       return value;

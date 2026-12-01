@@ -3,6 +3,7 @@
  */
 import { Router } from 'express';
 import { adminController as c } from '../controllers/admin.controller';
+import { knowledgeController as kc } from '../controllers/knowledge.controller';
 import { authenticate } from '../middleware/auth.middleware';
 import { requireAdmin } from '../middleware/admin.middleware';
 import { asyncHandler as h } from '../utils/asyncHandler';
@@ -58,5 +59,11 @@ router.delete('/payment-settings', h(c.clearPaymentSettings));
 
 router.get('/statistics', h(c.statistics));
 router.post('/routing/rebuild', h(c.rebuildGraph));
+
+// Kho tri thuc AI (RAG)
+router.get('/knowledge', h(kc.stats));
+router.get('/knowledge/search', h(kc.search));
+router.get('/knowledge/chunk', h(kc.chunk));
+router.post('/knowledge/reindex', h(kc.reindex));
 
 export default router;

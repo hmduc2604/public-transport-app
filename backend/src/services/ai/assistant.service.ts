@@ -29,6 +29,11 @@ import { sunTimes } from '../../utils/sun';
 import { openingDay } from '../../utils/openingHours';
 import { currentHanoiTime, minutesToTime, timeToMinutes } from '../../utils/time';
 import { normalizeHabit, RIDE_MODES, TicketAdvice, ticketAdvisorService } from './ticketAdvisor.service';
+import { visitMinutes } from '../../utils/visit';
+import { knowledgeBase } from './rag/knowledgeBase.service';
+import { Citation, CitationRegistry } from './rag/citations';
+import { assistantSystemPrompt, PROMPT_VERSION } from './prompts';
+import { checkItinerary } from '../itinerary/itinerary.service';
 
 /* ============================== Kieu du lieu ============================== */
 export interface AssistantHistoryItem {
@@ -65,9 +70,24 @@ export interface AssistantReply {
   places: AssistantPlaceCard[];
   /** Ket qua cong cu recommend_ticket (the tu van chon ve) */
   ticketAdvice: TicketAdvice | null;
+  /** Nguon tri thuc (RAG) duoc trich trong cau tra loi: [K1], [K2]... */
+  sources: Citation[];
+  /** Ket qua cong cu check_itinerary (the "kiem tra lich trinh" + link mo trang chi tiet) */
+  itinerary: AssistantItineraryCard | null;
   toolCalls: { name: string; ok: boolean }[];
   model: string | null;
   elapsedMs: number;
+}
+
+export interface AssistantItineraryCard {
+  score: number;
+  gradeLabel: string;
+  optimizedScore: number | null;
+  end: string;
+  optimizedEnd: string | null;
+  issues: string[];
+  /** Tham so mo trang /itinerary voi dung lich trinh nay */
+  query: string;
 }
 
 const PREF_LABEL: Record<RoutePreference, string> = {
@@ -168,6 +188,41 @@ const TOOLS = [
         },
       },
       {
+        name: 'check_itinerary',
+        description:
+          'KIỂM TRA và TỐI ƯU lịch trình người dùng tự đưa ra: tính lộ trình thật giữa các điểm, kiểm tra giờ mở cửa theo ngày đi (mùa, ngày nghỉ), ' +
+          'giờ hẹn, hoàng hôn, giờ ăn, quãng đi bộ, chuyến xe cuối; chấm điểm 0–100, liệt kê vấn đề và đề xuất thứ tự tốt hơn (thuật toán TSP có khung giờ).',
+        parameters: {
+          type: 'object',
+          properties: {
+            stops: { type: 'array', items: { type: 'string' }, description: 'Các điểm theo ĐÚNG thứ tự người dùng đưa (ref hoặc tên), 1–10 điểm, KHÔNG gồm nơi xuất phát' },
+            times: { type: 'array', items: { type: 'string' }, description: 'Giờ hẹn HH:mm tương ứng từng điểm, chuỗi rỗng nếu không có' },
+            visit_minutes: { type: 'array', items: { type: 'number' }, description: 'Số phút ở mỗi điểm (0 = dùng gợi ý)' },
+            goals: { type: 'array', items: { type: 'string', enum: ['NONE', 'SUNSET', 'SUNRISE', 'MEAL'] }, description: 'Mục đích từng điểm' },
+            start: placeParam('Nơi xuất phát (nếu có)'),
+            start_time: { type: 'string', description: 'Giờ bắt đầu HH:mm' },
+            date: { type: 'string', description: 'Ngày đi YYYY-MM-DD (bỏ trống = hôm nay)' },
+            preference: { type: 'string', enum: ['FASTEST', 'CHEAPEST', 'LEAST_WALKING', 'FEWEST_TRANSFERS'] },
+            return_to_start: { type: 'boolean', description: 'Cuối ngày quay về nơi xuất phát' },
+          },
+          required: ['stops'],
+        },
+      },
+      {
+        name: 'search_knowledge',
+        description:
+          'Tìm trong KHO TRI THỨC HanoiGo (RAG): lịch sử, đặc điểm, kinh nghiệm tham quan của địa điểm; tuyến xe buýt / Metro (trạm, giờ chuyến đầu - cuối); ' +
+          'loại vé, giá vé; hướng dẫn mua vé, thanh toán thẻ / chuyển khoản, trạng thái giao dịch; giới hạn dữ liệu. Trả về các đoạn có nhãn [K#] để trích nguồn.',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Câu truy vấn ngắn, có tên riêng / từ khóa chính (vd. "Văn Miếu lịch sử", "chuyển khoản hết hạn")' },
+            scope: { type: 'string', enum: ['ALL', 'ATTRACTION', 'ROUTE', 'TICKET', 'GUIDE'], description: 'Giới hạn nguồn (mặc định ALL)' },
+          },
+          required: ['query'],
+        },
+      },
+      {
         name: 'get_place_info',
         description:
           'Thông tin chi tiết một địa điểm tham quan (giờ mở cửa, giá vé, thời gian tham quan, thời điểm đẹp, điểm nổi bật, kinh nghiệm, trạm gần nhất) hoặc một trạm (các tuyến đi qua).',
@@ -217,6 +272,9 @@ type Resolved = { input: LocationInput; ref: string; name: string; attractionId?
 
 class ToolContext {
   routes: AssistantRouteSet[] = [];
+  /** Nguon RAG da dua cho AI (ngu canh ban dau + ket qua search_knowledge) */
+  citations = new CitationRegistry();
+  itinerary: AssistantItineraryCard | null = null;
   /** So thu tu the lo trinh - cap NGAY khi AI goi (cac chang chay song song nhung giu dung thu tu) */
   private routeSeq = 0;
   places = new Map<number, AssistantPlaceCard>();
@@ -299,6 +357,12 @@ class ToolContext {
         case 'recommend_ticket':
           result = await this.recommendTicket(args);
           break;
+        case 'search_knowledge':
+          result = await this.searchKnowledge(args);
+          break;
+        case 'check_itinerary':
+          result = await this.checkItinerary(args);
+          break;
         default:
           throw new AppError(400, `Không có công cụ ${call.name}`);
       }
@@ -310,6 +374,76 @@ class ToolContext {
       // Tra loi cho AI de no giai thich / hoi lai nguoi dung (khong lam hong ca cuoc tro chuyen)
       return { error: e instanceof AppError ? e.message : 'Lỗi hệ thống khi thực hiện công cụ', code: e?.errorCode ?? 'TOOL_ERROR' };
     }
+  }
+
+  /** Kiem tra & toi uu lich trinh (bo luat + TSPTW) - AI chi dien giai ket qua */
+  private async checkItinerary(args: Record<string, any>) {
+    const list = (k: string) => (Array.isArray(args[k]) ? (args[k] as unknown[]) : []);
+    const raw = list('stops').slice(0, 10);
+    if (!raw.length) throw new AppError(400, 'Cần ít nhất 1 điểm trong lịch trình');
+    const stops = await Promise.all(
+      raw.map(async (v, i) => {
+        const r = await this.resolve(v, `điểm thứ ${i + 1}`);
+        const time = String(list('times')[i] ?? '');
+        const goal = String(list('goals')[i] ?? '');
+        const stay = Number(list('visit_minutes')[i]);
+        return {
+          place: r.ref,
+          time: HHMM.test(time) ? time : null,
+          stayMinutes: Number.isFinite(stay) && stay > 0 ? stay : null,
+          goal: ['SUNSET', 'SUNRISE', 'MEAL'].includes(goal) ? (goal as 'SUNSET') : null,
+        };
+      }),
+    );
+    const start = args.start ? (await this.resolve(args.start, 'nơi xuất phát')).ref : null;
+    const preference = PREFS.includes(args.preference) ? (args.preference as RoutePreference) : 'FASTEST';
+    const r = await checkItinerary(
+      { date: args.date ?? null, startTime: HHMM.test(String(args.start_time ?? '')) ? String(args.start_time) : null, start, stops, preference, returnToStart: Boolean(args.return_to_start), optimize: true, explain: false },
+      this.userId,
+    );
+    const name = (i: number) => r.stops[i].name;
+    const brief = (e: typeof r.original) => ({
+      score: e.score,
+      grade: e.gradeLabel,
+      order: e.order.map(name),
+      start: e.totals.start,
+      end: e.totals.end,
+      travel_minutes: e.totals.travelMinutes,
+      walking_m: e.totals.walkingMeters,
+      cost_vnd: e.totals.fare,
+      schedule: e.timeline.filter((x) => x.kind === 'visit').map((x) => `${x.name}: ${x.from}–${x.to}`),
+      issues: e.issues.filter((i) => i.severity !== 'info').slice(0, 6).map((i) => `[${i.severity}] ${i.title}. ${i.suggestion ?? ''}`),
+    });
+    const q = new URLSearchParams({ date: r.date, time: r.original.totals.start, pref: preference, stops: r.stops.map((s) => s.ref).join(',') });
+    if (r.stops.some((s) => s.time !== null)) q.set('times', r.stops.map((s) => (s.time !== null ? minutesToTime(s.time) : '')).join(','));
+    if (r.start) q.set('start', r.start.ref);
+    this.itinerary = {
+      score: r.original.score,
+      gradeLabel: r.original.gradeLabel,
+      optimizedScore: r.optimized?.score ?? null,
+      end: r.original.totals.end,
+      optimizedEnd: r.optimized?.totals.end ?? null,
+      issues: r.original.issues.filter((i) => i.severity === 'high' || i.severity === 'medium').slice(0, 4).map((i) => i.title),
+      query: q.toString(),
+    };
+    return {
+      date: `${r.weekday} ${r.date}`,
+      sunset: r.sunset,
+      your_plan: brief(r.original),
+      suggested_plan: r.optimized ? { ...brief(r.optimized), changes: r.improvement?.changes ?? [], dropped: r.dropped.map((d) => `${d.name}: ${d.reason}`) } : null,
+      note: r.optimized ? 'Có phương án tốt hơn' : 'Thứ tự hiện tại đã hợp lý nhất trong các cách sắp xếp',
+    };
+  }
+
+  /** RAG dang "agentic": AI tu goi khi ngu canh ban dau chua du */
+  private async searchKnowledge(args: Record<string, any>) {
+    const query = String(args.query ?? '').slice(0, 300);
+    const scope = String(args.scope ?? 'ALL').toUpperCase();
+    const types = ['ATTRACTION', 'ROUTE', 'TICKET', 'GUIDE'].includes(scope) ? [scope as 'ATTRACTION'] : undefined;
+    const found = await knowledgeBase.search(query, { k: 4, sourceTypes: types });
+    if (!found.length) return { results: [], note: 'Kho tri thức không có đoạn liên quan. Hãy nói rõ HanoiGo chưa có thông tin này.' };
+    const labeled = this.citations.add(found);
+    return { results: labeled.map(({ id, chunk }) => ({ label: `[${id}]`, title: chunk.title, content: chunk.content.slice(0, 1100) })) };
   }
 
   private async findPlaces(args: Record<string, any>) {
@@ -611,17 +745,7 @@ function stepText(st: RouteResult['steps'][number]) {
   return s;
 }
 
-/** "1,5 – 2 giờ" -> 105 phut, "30 – 45 phút" -> 40, "Nửa ngày" -> 180 (lay trung binh, lam tron 5 phut) */
-export function visitMinutes(text?: string | null): number {
-  if (!text) return 60;
-  if (/nửa ngày/i.test(text)) return 180;
-  const m = /(\d+(?:[.,]\d+)?)(?:\s*[–-]\s*(\d+(?:[.,]\d+)?))?\s*(giờ|tiếng|phút)/i.exec(text);
-  if (!m) return 60;
-  const a = parseFloat(m[1].replace(',', '.'));
-  const b = m[2] ? parseFloat(m[2].replace(',', '.')) : a;
-  const v = ((a + b) / 2) * (/phút/i.test(m[3]) ? 1 : 60);
-  return Math.max(10, Math.round(v / 5) * 5);
-}
+export { visitMinutes } from '../../utils/visit';
 
 /**
  * Canh bao gio mo cua tu HoursSummary ("8:00 – 17:00", "7:30 – 11:30, 13:30 – 18:00").
@@ -653,7 +777,7 @@ const stripRefs = (text: string) =>
     .replace(/[ \t]+([,.;:!?])/g, '$1');
 
 /* ============================== Loi dan cho AI ============================== */
-async function systemPrompt(hasLocation: boolean) {
+async function systemPrompt(hasLocation: boolean, ragBlock: string) {
   const catalog = await placeSearchService.attractionCatalog();
   const now = new Intl.DateTimeFormat('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -666,28 +790,7 @@ async function systemPrompt(hasLocation: boolean) {
     hour12: false,
   }).format(new Date());
   const sun = sunTimes(new Date(), 21.0285, 105.8542, 7);
-  return [
-    'Bạn là "Trợ lý HanoiGo", trợ lý lập lộ trình đi lại bằng phương tiện công cộng ở Hà Nội (xe buýt, Metro, xe đạp và xe điện công cộng, đi bộ) và giới thiệu địa điểm tham quan.',
-    `Bây giờ ở Hà Nội: ${now}. Hôm nay mặt trời mọc lúc ${sun.sunrise}, lặn lúc ${sun.sunset}.`,
-    hasLocation
-      ? 'Người dùng ĐÃ bật vị trí hiện tại: khi họ nói "ở đây", "chỗ tôi", "từ vị trí của tôi" thì dùng ref "me".'
-      : 'Người dùng CHƯA bật vị trí hiện tại: nếu họ muốn đi "từ đây" thì hỏi họ đang ở đâu hoặc nhắc bật nút "Dùng vị trí của tôi".',
-    '',
-    'Các địa điểm tham quan có sẵn (dùng ref trực tiếp, không cần find_places):',
-    ...catalog.map((c) => `- ${c.ref}: ${c.name} (${c.category ?? 'Địa điểm'})`),
-    '',
-    'QUY TẮC:',
-    '1. Lộ trình, thời gian, giờ xe, chi phí, giá vé, giờ mở cửa: LUÔN lấy từ công cụ. Không tự bịa số tuyến xe, tên trạm, tên phố, hướng rẽ hay giá tiền. Không ghi mã ref (attraction:..., station:...) trong câu trả lời.',
-    '2. Thiếu điểm đi hoặc điểm đến thì hỏi lại đúng 1 câu ngắn. Tên mơ hồ (vd. "ga", "chợ") thì dùng find_places rồi hỏi người dùng chọn nếu có nhiều kết quả khác nhau.',
-    '3. Tiêu chí: "nhanh" → FASTEST, "rẻ/tiết kiệm" → CHEAPEST, "ít đi bộ/mỏi chân/trời nóng/mưa" → LEAST_WALKING, "ít đổi xe/ít chuyển" → FEWEST_TRANSFERS. Không nói gì → FASTEST.',
-    '4. Lịch trình từ 3 điểm hoặc "lên lịch / lịch trình": gọi plan_itinerary MỘT lần (không gọi nhiều plan_route, không cần get_place_info trước). Hôm nay thì start_time không sớm hơn bây giờ. "Ngắm hoàng hôn" → đến nơi trước giờ mặt trời lặn 15–20 phút; "bình minh" → trước giờ mặt trời mọc: nếu kết quả không kịp thì giảm visit_minutes hoặc đổi start_time rồi gọi lại 1 lần. Kết quả có warning (đóng cửa...) thì đổi thứ tự / giờ và gọi lại 1 lần, hoặc nói rõ cho người dùng. Mọi giờ đến, giờ rời trong câu trả lời phải lấy ĐÚNG từ kết quả công cụ.',
-    '5. Hỏi nên đi đâu, gợi ý theo sở thích → suggest_places (truyền nguyên văn sở thích). Hỏi giờ mở cửa, giá vé tham quan, nên đi lúc nào → get_place_info. Hỏi giá vé xe → get_ticket_prices. Hỏi nên mua vé tháng hay vé lượt, mua vé gì cho tiết kiệm → recommend_ticket (truyền thói quen nếu người dùng đã nêu; chưa nêu thì gọi không tham số để dùng vé đã mua 30 ngày qua) rồi nêu kết luận và số tiền tiết kiệm.',
-    '6. Trả lời bằng tiếng Việt, ngắn gọn, thân thiện. Với lộ trình: nêu phương án tốt nhất trước (tổng thời gian, giờ đến, chi phí, quãng đi bộ, số lần chuyển), rồi các bước chính (lên/xuống ở trạm nào, tuyến số mấy). Nhắc ngắn rằng có thể bấm "Xem trên bản đồ" ở thẻ lộ trình bên dưới. Không liệt kê lại toàn bộ dữ liệu.',
-    '7. Chỉ dùng **in đậm** và gạch đầu dòng "- ", không dùng bảng, tiêu đề hay liên kết.',
-    '8. Công cụ trả về lỗi (ngoài vùng hỗ trợ, không có lộ trình, không tìm thấy) thì giải thích dễ hiểu và đề xuất cách khác.',
-    '9. Chỉ gợi ý đi lại bằng phương tiện có trong HanoiGo (xe buýt, Metro, xe đạp / xe điện công cộng, đi bộ), không gợi ý taxi, xe ôm, xe riêng. Không kịp giờ (đóng cửa, hoàng hôn) thì đề xuất bỏ bớt / đổi thứ tự điểm và tính lại bằng công cụ.',
-    '10. Chỉ hỗ trợ đi lại và tham quan ở Hà Nội trên HanoiGo. Câu hỏi ngoài phạm vi thì từ chối lịch sự trong 1 câu và gợi ý điều bạn làm được. Không hỏi thông tin cá nhân.',
-  ].join('\n');
+  return assistantSystemPrompt({ now, sunrise: sun.sunrise, sunset: sun.sunset, hasLocation, catalog, ragBlock });
 }
 
 /* ============================== Hoi thoai ============================== */
@@ -738,7 +841,13 @@ export const assistantService = {
     }
     const ctx = new ToolContext(input.userId, location);
     const contents: GeminiContent[] = [...historyToContents(input.history ?? []), { role: 'user', parts: [{ text: input.message }] }];
-    const systemInstruction = { parts: [{ text: await systemPrompt(Boolean(location)) }] };
+    // RAG: truy xuat truoc cac doan tri thuc lien quan cau hoi (ket hop vector + tu khoa) roi dua vao prompt
+    const retrieved = await knowledgeBase.search(input.message, { k: 4 }).catch((e) => {
+      console.warn(`[RAG] search failed: ${e?.message ?? e}`);
+      return [];
+    });
+    const ragBlock = ctx.citations.block(ctx.citations.add(retrieved));
+    const systemInstruction = { parts: [{ text: await systemPrompt(Boolean(location), ragBlock) }] };
 
     let reply = '';
     let model: string | null = null;
@@ -757,7 +866,7 @@ export const assistantService = {
       model = r.model;
       const calls = r.parts.filter((p) => p.functionCall);
       if (calls.length === 0) {
-        reply = stripRefs(visibleText(r.parts));
+        reply = ctx.citations.clean(stripRefs(visibleText(r.parts)));
         if (!reply && r.finishReason && r.finishReason !== 'STOP') {
           console.warn(`[AI] Empty reply, finishReason=${r.finishReason}`);
         }
@@ -780,12 +889,17 @@ export const assistantService = {
         ? 'Mình đã tìm được lộ trình, bạn xem các phương án trong thẻ bên dưới nhé.'
         : 'Xin lỗi, mình chưa xử lý được câu này. Bạn thử nói rõ điểm đi, điểm đến hoặc điều bạn muốn tìm nhé.';
     }
-    console.log(`[AI] chat user=${input.userId} model=${model} tools=${ctx.calls.map((c) => c.name).join(',') || '-'} ${Date.now() - t0}ms`);
+    const sources = ctx.citations.cited(reply);
+    console.log(
+      `[AI] chat user=${input.userId} model=${model} prompt=${PROMPT_VERSION} rag=${retrieved.length}/${ctx.citations.size} cited=${sources.length} tools=${ctx.calls.map((c) => c.name).join(',') || '-'} ${Date.now() - t0}ms`,
+    );
     return {
       reply,
       routes: [...ctx.routes].sort((a, b) => a.id - b.id),
       places: [...ctx.places.values()].slice(0, 6),
       ticketAdvice: ctx.ticketAdvice,
+      sources,
+      itinerary: ctx.itinerary,
       toolCalls: ctx.calls,
       model,
       elapsedMs: Date.now() - t0,

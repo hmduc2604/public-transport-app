@@ -93,6 +93,109 @@ Vite đã cấu hình proxy `/api → http://localhost:5000`, nên không cần 
 | binh@example.com | USER (có vé tháng Metro → tìm đường được miễn phí Metro) |
 | admin@example.com | ADMIN |
 
+## Tài khoản test mô phỏng các trạng thái thanh toán (chế độ thử nghiệm)
+
+Bật mặc định khi chạy dev (`PAYMENT_SANDBOX=true`), **tự tắt khi `NODE_ENV=production`**. Mỗi số thẻ / số tài khoản test cho ra **một trạng thái cố định**, đi qua **đúng luồng xử lý thật** (khóa đơn, sinh vé, đối soát webhook) → demo và kiểm thử đủ mọi tình huống. Code: `backend/src/utils/paymentSandbox.ts`.
+
+**Thẻ test** (trang Thanh toán bằng thẻ → khung **Thẻ thử nghiệm**, bấm số thẻ để điền nhanh; ngày hết hạn bất kỳ trong tương lai, CVV 3 số bất kỳ, **OTP `123456`**):
+
+| Số thẻ | Kết quả | Trạng thái giao dịch |
+|---|---|---|
+| `4242 4242 4242 4242` (Visa), `5555 5555 5555 4444` (Mastercard), `9704 0000 0000 0018` (ATM nội địa) | Thành công ngay, vé phát hành | `SUCCESS` |
+| `4000 0000 0000 3220` (Visa), `9704 0000 0000 0026` (ATM, OTP qua SMS) | Yêu cầu **OTP 3-D Secure**: nhập `123456` → thành công; sai 3 lần → hủy; quá 5 phút → hết hạn | `PENDING` → `SUCCESS` / `FAILED` / `EXPIRED` |
+| `4000 0027 6000 3184` | Cần OTP, nhập đúng nhưng ngân hàng báo **không đủ số dư** | `PENDING` → `FAILED` |
+| `4000 0000 0000 0077` | **Chờ ngân hàng xử lý** ~15 giây rồi được duyệt (trang tự cập nhật) | `PENDING` → `SUCCESS` |
+| `4000 0000 0000 0341` | Chờ ~15 giây, ngân hàng không phản hồi → hủy | `PENDING` → `FAILED` |
+| `4000 0000 0000 0002` / `9704 0000 0000 0002` | Bị từ chối | `FAILED` (`card_declined`) |
+| `4000 0000 0000 9995` | Không đủ số dư | `FAILED` (`insufficient_funds`) |
+| `4000 0000 0000 0069` | Ngân hàng báo thẻ hết hạn | `FAILED` (`expired_card`) |
+| `4000 0000 0000 0127` | Sai CVV | `FAILED` (`incorrect_cvc`) |
+| `4000 0000 0000 9979` | Thẻ bị báo mất cắp | `FAILED` (`stolen_card`) |
+| `4000 0000 0000 0119` | Lỗi cổng thanh toán (thử lại được) | `FAILED` (`processing_error`) |
+| `9704 0000 0000 0034` | Thẻ chưa đăng ký thanh toán trực tuyến | `FAILED` (`not_enrolled`) |
+| `9704 0000 0000 0042` | Vượt hạn mức trong ngày | `FAILED` (`limit_exceeded`) |
+
+Đang chờ OTP / chờ ngân hàng mà khách bấm **Hủy giao dịch** → `CANCELLED`. Khi 1 giao dịch thành công, các giao dịch đang chờ khác của cùng đơn tự hủy.
+
+**Tài khoản ngân hàng test** (trang Chuyển khoản QR → khung **Mô phỏng ngân hàng**, bấm **Chuyển**). Hệ thống sinh "thông báo biến động số dư" giả lập rồi xử lý bằng **chính hàm đối soát của webhook SePay** (khớp nội dung `HNG…`, đủ tiền, chống xử lý trùng):
+
+| Tài khoản người gửi | Tình huống | Kết quả |
+|---|---|---|
+| `000100010001` NGUYEN VAN AN | Chuyển đúng số tiền, đúng nội dung | `SUCCESS`, vé phát hành |
+| `000100010002` TRAN THI BINH | Chuyển thiếu (một nửa) | Vẫn `PENDING`, ghi chú "đã nhận …, còn thiếu …" cho admin đối soát |
+| `000100010003` LE VAN CUONG | Ghi sai nội dung (không có mã đơn) | Vẫn `PENDING`, hệ thống không khớp được → admin xác nhận tay |
+| `000100010004` PHAM THI DUNG | Tài khoản người gửi không đủ số dư | Không có tiền đi, vẫn `PENDING` |
+| `000100010005` HOANG VAN EM | Mã QR hết hạn rồi tiền mới về | `EXPIRED` → tiền về trễ vẫn ghi nhận → `SUCCESS` |
+| `000100010006` VU THI GIANG | Ngân hàng báo cùng 1 giao dịch 2 lần | `SUCCESS`, vé chỉ phát hành **1 lần** (lần 2 bị nhận diện trùng) |
+| Nút **Cho hết hạn** | Khách không chuyển | `EXPIRED`, khách tạo mã mới |
+
+Chưa cấu hình tài khoản nhận thật thì chế độ thử nghiệm dùng **tài khoản nhận giả lập** "HANOIGO SANDBOX" (mã QR chỉ chứa chuỗi thử nghiệm, **không** phải VietQR → quét bằng app ngân hàng thật cũng không chuyển nhầm tiền cho ai).
+
+API mới: `POST /payments/:id/otp { otp }`, `POST /payments/:id/cancel`, `POST /payments/:id/sandbox/bank { account }` (403 khi tắt sandbox). Database: `Payments` thêm `SandboxScenario`, `OtpAttempts` (backend tự thêm khi khởi động; hoặc chạy `upgrade-db.bat` có `18_sandbox_rag.sql`).
+
+## Prompt engineering + RAG cho Gemini
+
+**RAG (Retrieval-Augmented Generation)**: trước khi Gemini trả lời, hệ thống **truy xuất** các đoạn tri thức liên quan rồi đưa vào prompt, bắt AI **ghi nguồn** `[K1]`, `[K2]`… Giao diện hiện số nguồn nhỏ trong câu và danh sách **Nguồn tham khảo** (bấm để mở trang địa điểm).
+
+- **Kho tri thức** (`services/ai/rag/`): ~300 đoạn, bảng `KnowledgeChunks`.
+  - Địa điểm: mỗi nơi chia thành tổng quan, giờ mở cửa & giá vé, lịch sử (cắt ~900 ký tự theo câu, chồng lấn 1 câu), kinh nghiệm, cách đi tới.
+  - Tuyến xe buýt / Metro: trạm, chuyến đầu / cuối.
+  - Loại vé, giá vé, giá Metro theo quãng.
+  - Tài liệu hướng dẫn mua vé, thanh toán, trạng thái giao dịch, giới hạn dữ liệu (`guides.ts`).
+  - Mỗi đoạn mở đầu bằng tên nguồn để đứng riêng vẫn đủ nghĩa.
+- **Lập chỉ mục**: mỗi đoạn có 1 vector `gemini-embedding-001` (768 chiều). Chỉ tính lại đoạn có `ContentHash` thay đổi. Chạy nền và tự giãn tốc để không vượt hạn mức miễn phí 100 đoạn/phút. Admin sửa dữ liệu → chỉ mục tự lập lại.
+- **Truy xuất lai (hybrid)**:
+  1. Tìm theo **ngữ nghĩa** (cosine giữa vector câu hỏi và vector đoạn) song song với tìm theo **từ khóa** (BM25 trên văn bản bỏ dấu, thêm cặp 2 âm tiết, khớp được số tuyến như "09" ↔ "09A").
+  2. Gộp thứ hạng bằng **Reciprocal Rank Fusion**.
+  3. Lọc độ liên quan: cosine ≥ 0,58 và không kém đoạn tốt nhất quá 0,12; mỗi nguồn tối đa 2 đoạn.
+  4. Không có khóa Gemini → chỉ dùng BM25.
+- **Dùng ở đâu**:
+  - **Trợ lý AI**: truy xuất trước 4 đoạn cho mỗi câu hỏi, và có thêm công cụ `search_knowledge` để AI tự tìm thêm (agentic RAG).
+  - **Hỏi đáp địa điểm**: thêm tri thức ngoài địa điểm đó, như vé xe, thanh toán, tuyến.
+  - **Nhận xét lịch trình**: kinh nghiệm tham quan của các điểm trong lịch trình.
+- **Prompt engineering** (`services/ai/prompts.ts`, có `PROMPT_VERSION`):
+  - Prompt chia mục: VAI TRÒ / BỐI CẢNH HIỆN TẠI / ĐỊA ĐIỂM CÓ SẴN / NGỮ CẢNH TRUY XUẤT / QUY TẮC / CÁCH TRÌNH BÀY / VÍ DỤ HÀNH VI.
+  - Kỹ thuật dùng: role prompting, chèn ngữ cảnh động (giờ Hà Nội, mặt trời mọc/lặn, vị trí), grounding bắt buộc trích nguồn, quy tắc chống bịa số liệu.
+  - Few-shot mô tả hành vi: khi nào gọi công cụ nào, cách trích nguồn, cách từ chối câu hỏi ngoài phạm vi.
+  - Ép đầu ra có cấu trúc bằng function calling (`answer`, `record_itinerary`, `write_review`).
+- **Quản trị → Kho tri thức AI** (`/admin/knowledge`):
+  - Xem số đoạn theo nguồn và số đoạn đã có vector.
+  - **Thử truy xuất**: thấy điểm cosine, BM25, RRF của từng đoạn.
+  - **Lập lại chỉ mục**.
+  - Dùng để demo cách RAG hoạt động khi bảo vệ.
+
+## Kiểm tra và tối ưu lịch trình (AI + thuật toán)
+
+Menu **Lịch trình** (`/itinerary`, không bắt buộc đăng nhập). Nhập lịch trình **viết tự do** ("Sáng mai 8h đi Văn Miếu, rồi Lăng Bác, trưa ăn ở phố cổ, 17h ra Hồ Tây ngắm hoàng hôn") hoặc **chọn từng điểm** (giờ hẹn, số phút ở, mục đích: tham quan / ăn uống / hoàng hôn / bình minh, ghim vị trí).
+
+1. **AI đọc lịch trình**: Gemini, function calling `record_itinerary`, ra ngày, giờ, nơi xuất phát, các điểm, mục đích. AI bận thì có bộ đọc dự phòng theo quy tắc.
+2. **Mô phỏng cả ngày với lộ trình thật**: Dijkstra + OSRM, theo giờ khởi hành từng chặng.
+3. **Bộ luật kiểm tra** (code, không phải AI), mỗi vấn đề có mức Nghiêm trọng / Cần lưu ý / Gợi ý:
+   - Nghỉ đúng ngày đi (vd. Lăng Bác nghỉ thứ Hai, thứ Sáu); tới khi đã đóng cửa; phải chờ mở cửa; đóng cửa giữa lúc tham quan.
+   - Giờ mở cửa **theo mùa và thứ** (đọc cả mô tả chi tiết như "thứ Bảy, Chủ nhật 8:00 – 11:30").
+   - Trễ giờ hẹn; ở quá ngắn so với gợi ý.
+   - Lỡ hoàng hôn / bình minh; giờ ăn chưa hợp lý; chưa có giờ ăn trưa.
+   - Chặng không có lộ trình; tuyến hết chuyến; di chuyển sau 22:00.
+   - Tổng đi bộ > 4 km; chặng đi bộ dài; kết thúc muộn / ngày quá dài; quá nhiều điểm; di chuyển chiếm > 45% thời gian.
+   - **Chấm điểm** 100 trừ dần: nghiêm trọng −20, cần lưu ý −8, gợi ý −3.
+4. **Tối ưu thứ tự**: bài toán người du lịch có khung giờ (**TSP with Time Windows**), file `services/itinerary/optimizer.ts`.
+   - Ma trận thời gian giữa mọi cặp điểm tính bằng Dijkstra nhanh (không gọi OSRM).
+   - Hàm chi phí: di chuyển + chờ + phạt đóng cửa / trễ hẹn / lỡ hoàng hôn / sai giờ ăn / về muộn.
+   - Tối đa 8 điểm: **nhánh cận (branch & bound)**, giữ 3 phương án tốt nhất. Nhiều hơn 8 điểm: tham lam + 2-opt / or-opt.
+   - Kiểm tra lại các phương án bằng lộ trình thật; điểm nghỉ ngày đi được đề xuất bỏ.
+5. **AI nhận xét**: Gemini đọc **kết quả đã tính** (không tự tính lại) và kinh nghiệm tham quan truy xuất bằng RAG, viết tóm tắt và tối đa 5 lời khuyên có nguồn.
+
+Kết quả hiển thị:
+- Điểm /100 và mức đánh giá.
+- Thời gian kết thúc, phút di chuyển, quãng đi bộ, tiền vé xe.
+- Dòng thời gian vẽ như **một tuyến giao thông**: mỗi điểm là 1 "ga", chặng tô màu theo phương tiện, có **Xem trên bản đồ**.
+- Danh sách vấn đề.
+- Tab **Lịch trình của bạn / Phương án đề xuất**, nút **Áp dụng phương án đề xuất**.
+
+Trợ lý AI có thêm công cụ `check_itinerary`: hỏi "8h Hồ Tây, rồi Văn Miếu, chiều 3h viếng Lăng Bác, ổn không?" → trả lời kèm thẻ điểm số và nút **Xem chi tiết** mở trang kiểm tra.
+
+API: `POST /itinerary/parse { text }`, `POST /itinerary/check { date?, startTime?, start?, stops: [{ place, time?, stayMinutes?, goal?, fixed? }], preference?, returnToStart? }`.
+
 ## Kịch bản demo khi bảo vệ
 1. Đăng nhập `an@example.com` → Trang chủ "Bạn muốn đi đâu hôm nay?": gõ điểm đến vào ô tìm kiếm (gõ không dấu cũng được, ví dụ "ho tay") → mở thẳng bản đồ tìm đường tới nơi đó. Nút mặt trời / mặt trăng góc phải để đổi giao diện sáng / tối.
 2. Khám phá → chọn **Văn Miếu - Quốc Tử Giám** → xem chi tiết → **Tìm đường đến đây**.
@@ -106,6 +209,16 @@ Vite đã cấu hình proxy `/api → http://localhost:5000`, nên không cần 
 10. Trang chủ → **Gợi ý cho bạn**: gõ sở thích ("kiến trúc Pháp, chụp ảnh buổi tối") → 4 địa điểm hợp nhất kèm lý do; đăng nhập `an@example.com` thì có thêm dòng "Dành cho bạn, dựa trên: …" (lịch sử đã xem / đã tìm đường).
 11. Vé → **Mua vé** → khung **Tư vấn chọn vé**: gõ "đi làm từ Cầu Giấy đến Hồ Gươm, thứ 2 – thứ 6" (hoặc bấm **Dựa trên vé tôi đã mua**) → hệ thống so tiền vé lượt cả tháng với vé tháng, ghi rõ tiết kiệm bao nhiêu → bấm **Chọn Vé tháng Bus** để thêm vào đơn.
 12. Mở trang **Văn Miếu - Quốc Tử Giám** → mục **Hỏi đáp**: hỏi "Giá vé bao nhiêu?", rồi hỏi tiếp "Còn trẻ em thì sao?", "Giờ này còn mở cửa không?" → AI trả lời chỉ dựa trên dữ liệu của địa điểm (giờ mở cửa theo mùa, giá vé, trạm gần).
+13. **Lịch trình** → chọn ví dụ có Lăng Bác buổi chiều, đặt ngày **thứ Tư** → **Kiểm tra lịch trình**.
+    - Hệ thống báo "Tới Lăng Chủ tịch Hồ Chí Minh khi đã đóng cửa" và chấm khoảng 60 điểm.
+    - Phương án đề xuất đưa Lăng lên đầu (khoảng 90 điểm) → **Áp dụng phương án đề xuất**.
+    - Đổi ngày sang **thứ Hai** → hệ thống đề xuất bỏ Lăng vì nghỉ.
+14. **Thanh toán thử nghiệm**:
+    - Thẻ `4000 0000 0000 3220` → màn OTP: nhập sai 1 lần rồi nhập `123456` → thành công.
+    - Thẻ `4000 0000 0000 0077` → màn "ngân hàng đang xử lý" tự chuyển thành công sau ~15 giây.
+    - Chuyển khoản QR → **Mô phỏng ngân hàng**: "Chuyển thiếu tiền" rồi "Ngân hàng báo trùng 2 lần" → vé phát hành đúng 1 lần.
+15. **Trợ lý AI**: hỏi "Chuyển khoản mà mã QR hết hạn thì sao?" → câu trả lời có số nguồn `[1]`, `[2]` và danh sách **Nguồn tham khảo** (RAG).
+    - Admin → **Kho tri thức AI** → thử truy xuất cùng câu hỏi để xem điểm cosine / BM25 / RRF.
 
 ## Nguồn dữ liệu vị trí trạm
 
@@ -246,7 +359,7 @@ Chỉ còn 2 phương thức (đã bỏ ví điện tử): `/payment/:orderId` c
 - Thẻ quốc tế (Visa, Mastercard, JCB, AMEX): số thẻ (kiểm tra Luhn, tự nhận hãng thẻ), tên in trên thẻ (chữ in hoa không dấu), ngày hết hạn MM/YY, CVV (AMEX 4 số).
 - Thẻ ATM nội địa (NAPAS): ngân hàng phát hành, số thẻ 16/19 số bắt đầu `9704`, tên chủ thẻ, ngày phát hành MM/YY.
 - Database chỉ lưu **hãng thẻ + 4 số cuối**, không lưu số thẻ đầy đủ hay CVV.
-- Cổng thẻ ở chế độ **thử nghiệm** (chưa nối ngân hàng thật, cần hợp đồng với cổng thanh toán như VNPAY / OnePay / Stripe). Thẻ thử: `4242 4242 4242 4242` thành công, `4000 0000 0000 0002` bị từ chối, `4000 0000 0000 9995` không đủ số dư, `9704 0000 0000 0018` ATM nội địa thành công.
+- Cổng thẻ ở chế độ **thử nghiệm** (chưa nối ngân hàng thật, cần hợp đồng với cổng thanh toán như VNPAY / OnePay / Stripe). Bảng thẻ test đầy đủ ở mục **Tài khoản test mô phỏng các trạng thái thanh toán** bên dưới.
 
 **Chuyển khoản QR** (`/payment/:orderId/transfer`)
 - Tạo mã **VietQR** (chuẩn Napas 247, quét được bằng mọi app ngân hàng) chứa sẵn số tài khoản, **số tiền** và **nội dung riêng cho từng đơn** (vd. `HNG2008ZXAB`). Mã hết hạn sau 30 phút (chỉnh được).

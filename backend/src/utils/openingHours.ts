@@ -76,3 +76,57 @@ export function openingDay(summary: string | null | undefined, fullText?: string
   }
   return { closedToday, windows, season };
 }
+
+/* ------------------------------------------------------------------
+ * Gio mo cua CHI TIET theo mua + thu trong tuan (doc tu OpeningHours day du), dung khi HoursSummary
+ * khong co khung gio ro (vd. Lang Bac: "Sang T3, T4, T5, T7, CN"):
+ *   "Mùa hè (1/4 – 31/10): thứ Ba – thứ Năm 7:30 – 10:30; thứ Bảy, Chủ nhật, ngày lễ 7:30 – 11:00.
+ *    Mùa đông (1/11 – 31/3): thứ Ba – thứ Năm 8:00 – 11:00; thứ Bảy, Chủ nhật 8:00 – 11:30. Nghỉ thứ Hai và thứ Sáu."
+ * ------------------------------------------------------------------ */
+const DAY_WORD = '(?:thứ\\s*(?:hai|ba|tư|năm|sáu|bảy)|chủ nhật|t[2-7]|cn)';
+const dayIndex = (w: string): number | null => {
+  for (const [re, d] of DAY_TOKENS) if (re.test(w)) return d;
+  return null;
+};
+
+function daysIn(text: string): Set<number> {
+  const set = new Set<number>();
+  let rest = text;
+  for (const m of text.matchAll(new RegExp(`(${DAY_WORD})\\s*[–-]\\s*(${DAY_WORD})`, 'gi'))) {
+    const a = dayIndex(m[1].toLowerCase());
+    let b = dayIndex(m[2].toLowerCase());
+    if (a === null || b === null) continue;
+    if (b === 0) b = 7; // "thu Hai - Chu nhat"
+    for (let d = a; d <= b; d++) set.add(d % 7);
+    rest = rest.replace(m[0], ' ');
+  }
+  for (const m of rest.matchAll(new RegExp(DAY_WORD, 'gi'))) {
+    const d = dayIndex(m[0].toLowerCase());
+    if (d !== null) set.add(d);
+  }
+  return set;
+}
+
+export function detailedWindows(fullText: string | null | undefined, date = new Date()): [number, number][] | null {
+  if (!fullText) return null;
+  const { month, weekday } = hanoiParts(date);
+  const text = fullText.toLowerCase();
+  const h = text.search(/mùa hè/);
+  const w = text.search(/mùa đông/);
+  let section = text;
+  if (h >= 0 && w >= 0) {
+    if (month === 4 || month === 10) return null; // giao mua: khong chac
+    const winter = month >= 11 || month <= 3;
+    section = winter ? text.slice(w, h > w ? h : undefined) : text.slice(h, w > h ? w : undefined);
+  }
+  let generic: [number, number][] | null = null;
+  for (const clause of section.split(/;|\.\s/)) {
+    const wins = parseWindows(clause);
+    if (!wins.length) continue;
+    const head = clause.slice(0, clause.search(/\d{1,2}[:h]\d{2}/));
+    const days = daysIn(head.replace(/\([^)]*\)/g, ' '));
+    if (days.size === 0) generic ??= wins;
+    else if (days.has(weekday)) return wins;
+  }
+  return generic;
+}

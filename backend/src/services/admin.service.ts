@@ -26,6 +26,7 @@ import { statisticsRepository } from '../repositories/statistics.repository';
 import { routingService } from './routing.service';
 import { ticketService } from './ticket.service';
 import { paymentService } from './payment.service';
+import { knowledgeBase } from './ai/rag/knowledgeBase.service';
 import { invalidateUserCache } from '../middleware/auth.middleware';
 import { normalizeVnPhone } from '../utils/phone';
 import { AppError } from '../utils/AppError';
@@ -139,12 +140,14 @@ export const adminService = {
   async updateTransportType(id: number, data: any) {
     ensure(await transportRepository.updateType(id, data), 'Không tìm thấy loại phương tiện', 'TRANSPORT_TYPE_NOT_FOUND');
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return transportRepository.getType(id);
   },
 
   async deleteTransportType(id: number) {
     ensure(await transportRepository.updateType(id, { status: 'INACTIVE' }), 'Không tìm thấy loại phương tiện', 'TRANSPORT_TYPE_NOT_FOUND');
     routingService.invalidate();
+    knowledgeBase.invalidate();
   },
 
   /* ======================= VEHICLES ======================= */
@@ -175,18 +178,21 @@ export const adminService = {
     ensure(await transportRepository.getType(data.transportTypeId), 'Loại phương tiện không tồn tại', 'TRANSPORT_TYPE_NOT_FOUND');
     const id = await stationRepository.create(data);
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return stationRepository.getById(id);
   },
 
   async updateStation(id: number, data: any) {
     ensure(await stationRepository.update(id, data), 'Không tìm thấy trạm', 'STATION_NOT_FOUND');
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return stationRepository.getById(id);
   },
 
   async deleteStation(id: number) {
     ensure(await stationRepository.update(id, { status: 'INACTIVE' }), 'Không tìm thấy trạm', 'STATION_NOT_FOUND');
     routingService.invalidate();
+    knowledgeBase.invalidate();
   },
 
   /* ======================= ROUTES ======================= */
@@ -206,6 +212,7 @@ export const adminService = {
     const id = await routeRepository.create(routeData);
     if (Array.isArray(stations) && stations.length > 0) await this.replaceRouteStations(id, stations);
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return this.getRoute(id);
   },
 
@@ -214,12 +221,14 @@ export const adminService = {
     ensure(await routeRepository.update(id, routeData), 'Không tìm thấy tuyến', 'ROUTE_NOT_FOUND');
     if (Array.isArray(stations)) await this.replaceRouteStations(id, stations);
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return this.getRoute(id);
   },
 
   async deleteRoute(id: number) {
     ensure(await routeRepository.update(id, { status: 'INACTIVE' }), 'Không tìm thấy tuyến', 'ROUTE_NOT_FOUND');
     routingService.invalidate();
+    knowledgeBase.invalidate();
   },
 
   async replaceRouteStations(routeId: number, stops: RouteStopInput[]) {
@@ -242,6 +251,7 @@ export const adminService = {
       })),
     );
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return routeRepository.stations(routeId);
   },
 
@@ -257,6 +267,7 @@ export const adminService = {
     await checkTrip(data);
     const id = await tripRepository.create(data);
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return this.getTrip(id);
   },
 
@@ -265,12 +276,14 @@ export const adminService = {
     await checkTrip({ ...cur, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)) } as TripInput, id);
     ensure(await tripRepository.update(id, data), 'Không tìm thấy chuyến', 'TRIP_NOT_FOUND');
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return this.getTrip(id);
   },
 
   async deleteTrip(id: number) {
     ensure(await tripRepository.delete(id), 'Không tìm thấy chuyến', 'TRIP_NOT_FOUND');
     routingService.invalidate();
+    knowledgeBase.invalidate();
   },
 
   /* ======================= TICKET TYPES ======================= */
@@ -279,16 +292,19 @@ export const adminService = {
   async createTicketType(data: any) {
     ensure(await transportRepository.getType(data.transportTypeId), 'Loại phương tiện không tồn tại', 'TRANSPORT_TYPE_NOT_FOUND');
     const id = await ticketRepository.createType(data);
+    knowledgeBase.invalidate();
     return ticketRepository.getType(id);
   },
 
   async updateTicketType(id: number, data: any) {
     ensure(await ticketRepository.updateType(id, data), 'Không tìm thấy loại vé', 'TICKET_TYPE_NOT_FOUND');
+    knowledgeBase.invalidate();
     return ticketRepository.getType(id);
   },
 
   async deleteTicketType(id: number) {
     ensure(await ticketRepository.updateType(id, { status: 'INACTIVE' }), 'Không tìm thấy loại vé', 'TICKET_TYPE_NOT_FOUND');
+    knowledgeBase.invalidate();
   },
 
   /* ======================= FARE RULES ======================= */
@@ -298,18 +314,21 @@ export const adminService = {
     if (data.fromStationId === data.toStationId) throw AppError.badRequest('Trạm đi và trạm đến phải khác nhau', 'SAME_STATION');
     const id = await fareRuleRepository.create(data);
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return fareRuleRepository.getById(id);
   },
 
   async updateFareRule(id: number, data: any) {
     ensure(await fareRuleRepository.update(id, data), 'Không tìm thấy quy tắc giá', 'FARE_RULE_NOT_FOUND');
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return fareRuleRepository.getById(id);
   },
 
   async deleteFareRule(id: number) {
     ensure(await fareRuleRepository.delete(id), 'Không tìm thấy quy tắc giá', 'FARE_RULE_NOT_FOUND');
     routingService.invalidate();
+    knowledgeBase.invalidate();
   },
 
   /* ======================= ATTRACTIONS ======================= */
@@ -339,6 +358,7 @@ export const adminService = {
     if (Array.isArray(stations)) await attractionRepository.replaceStations(id, stations);
     if (typeof imagesText === 'string') await attractionRepository.replaceImages(id, textToImages(imagesText));
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return this.getAttraction(id);
   },
 
@@ -348,11 +368,13 @@ export const adminService = {
     if (Array.isArray(stations)) await attractionRepository.replaceStations(id, stations);
     if (typeof imagesText === 'string') await attractionRepository.replaceImages(id, textToImages(imagesText));
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return this.getAttraction(id);
   },
 
   async deleteAttraction(id: number) {
     ensure(await attractionRepository.update(id, { status: 'INACTIVE' }), 'Không tìm thấy địa điểm', 'ATTRACTION_NOT_FOUND');
+    knowledgeBase.invalidate();
   },
 
   /* ======================= ORDERS / TICKETS / PAYMENTS ======================= */
@@ -401,6 +423,7 @@ export const adminService = {
 
   async rebuildRoutingGraph() {
     routingService.invalidate();
+    knowledgeBase.invalidate();
     return routingService.networkInfo();
   },
 };

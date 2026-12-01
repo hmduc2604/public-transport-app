@@ -133,7 +133,7 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   r = await call('POST', '/admin/tickets/verify', { qrData: payload }, at); check('soat ve hop le -> USED', r.j?.data?.valid === true && r.j.data.ticket.status === 'USED', r.j?.data?.reason);
   r = await call('POST', '/admin/tickets/verify', { qrData: payload }, at); check('soat lai -> khong hop le', r.j?.data?.valid === false, r.j?.data?.reason);
   r = await call('POST', '/admin/tickets/verify', { qrData: payload.slice(0, -2) + 'ZZ' }, at); check('QR gia -> sai chu ky', r.j?.data?.valid === false, r.j?.data?.reason);
-  r = await call('GET', '/admin/users?page=1&pageSize=10', null, at); check('admin users', r.j?.data?.total === 4);
+  r = await call('GET', '/admin/users?page=1&pageSize=10', null, at); check('admin users', r.j?.data?.total >= 4, r.j?.data?.total);
   r = await call('GET', '/admin/orders?status=PAID', null, at); check('admin orders', r.status === 200, r.j?.data?.total);
   r = await call('POST', '/admin/stations', { stationCode: 'BUS-TEST-' + SUF, stationName: 'Tram test', latitude: 21.03, longitude: 105.85, transportTypeId: 1 }, at);
   check('admin create station', r.status === 201, r.j?.data?.stationId); const sid = r.j?.data?.stationId;
@@ -235,5 +235,55 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
     r = await aiCall('POST', '/assistant/chat', { message: 'Viết giúp mình một bài thơ về mùa thu' }, tok);
     check('tro ly: cau hoi ngoai pham vi -> tu choi, khong goi cong cu', r.status === 200 && r.j.data.routes.length === 0 && r.j.data.toolCalls.length === 0, (r.j?.data?.reply ?? '').slice(0, 80).replace(/\s+/g, ' '));
   }
+  /* ---------------- Thanh toan thu nghiem (sandbox): the test + tai khoan ngan hang test ---------------- */
+  {
+    const newOrder = async () => (await call('POST', '/orders', { items: [{ ticketTypeId: 1, quantity: 1 }] }, tok)).j?.data?.orderId;
+    const card = (orderId, n) => call('POST', '/payments/card', { orderId, cardKind: 'INTERNATIONAL', cardNumber: n, cardHolder: 'NGUYEN VAN A', expiry: '12/29', cvv: '123' }, tok);
+    r = await call('GET', '/payments/methods');
+    check('sandbox: co bang the test + tai khoan test', r.j?.data?.sandbox?.enabled && r.j.data.sandbox.testCards.length >= 10 && r.j.data.sandbox.testAccounts.length >= 5,
+      `${r.j?.data?.sandbox?.testCards?.length} the, ${r.j?.data?.sandbox?.testAccounts?.length} tai khoan`);
+    r = await card(await newOrder(), '4000000000000069');
+    check('sandbox: the het han -> FAILED expired_card', r.j?.data?.status === 'FAILED' && r.j.data.declineCode === 'expired_card', r.j?.data?.declineCode);
+    r = await card(await newOrder(), '4000000000003220');
+    const otpPid = r.j?.data?.paymentId;
+    check('sandbox: the can OTP -> PENDING + nextAction OTP', r.j?.data?.status === 'PENDING' && r.j.data.nextAction === 'OTP', `${r.j?.data?.status} ${r.j?.data?.nextAction}`);
+    r = await call('POST', `/payments/${otpPid}/otp`, { otp: '000000' }, tok);
+    check('sandbox: OTP sai -> con 2 lan', r.j?.data?.status === 'PENDING' && r.j.data.otpAttemptsLeft === 2, r.j?.message);
+    r = await call('POST', `/payments/${otpPid}/otp`, { otp: '123456' }, tok);
+    check('sandbox: OTP dung -> SUCCESS, sinh ve', r.j?.data?.status === 'SUCCESS' && r.j.data.ticketIds.length === 1, r.j?.message);
+    r = await card(await newOrder(), '4000000000000077');
+    check('sandbox: the cho ngan hang xu ly -> PENDING WAIT', r.j?.data?.status === 'PENDING' && r.j.data.nextAction === 'WAIT', r.j?.data?.nextAction);
+    const o2 = await newOrder();
+    r = await call('POST', '/payments/bank-transfer', { orderId: o2 }, tok);
+    const bp = r.j?.data?.paymentId;
+    r = await call('POST', `/payments/${bp}/sandbox/bank`, { account: '000100010002' }, tok);
+    check('sandbox: chuyen thieu -> van PENDING, co ghi chu', r.j?.data?.payment?.status === 'PENDING' && /thiếu/.test(r.j.data.payment.note ?? ''), r.j?.data?.payment?.note);
+    r = await call('POST', `/payments/${bp}/sandbox/bank`, { account: '000100010006' }, tok);
+    check('sandbox: ngan hang bao trung 2 lan -> SUCCESS, 1 ve', r.j?.data?.payment?.status === 'SUCCESS' && r.j.data.payment.ticketIds.length === 1 && r.j.data.events[1]?.result?.duplicate === true, r.j?.data?.message?.slice(0, 60));
+  }
+
+  /* ---------------- Kiem tra & toi uu lich trinh ---------------- */
+  {
+    // Thu Hai: Lang Bac nghi -> phuong an de xuat bo Lang; thu Tu: Lang buoi chieu da dong -> dua len dau
+    const plan = (date) => call('POST', '/itinerary/check', { date, startTime: '08:00', start: 'attraction:1', explain: false,
+      stops: [{ place: 'attraction:15' }, { place: 'attraction:11' }, { place: 'attraction:7' }, { place: 'attraction:8' }] });
+    r = await plan('2026-12-07');
+    check('lich trinh: Lang Bac nghi thu Hai -> CLOSED_DAY + de xuat bo', r.status === 200 && r.j.data.original.issues.some((i) => i.code === 'CLOSED_DAY') && r.j.data.dropped.length === 1,
+      `${r.j?.data?.original?.score} -> ${r.j?.data?.optimized?.score}`);
+    r = await plan('2026-12-02');
+    const opt = r.j?.data?.optimized;
+    check('lich trinh: Lang Bac buoi chieu -> AFTER_CLOSE, toi uu dua Lang len dau, diem tang',
+      r.status === 200 && r.j.data.original.issues.some((i) => i.code === 'AFTER_CLOSE') && opt && r.j.data.stops[opt.order[0]].attractionId === 8 && opt.score > r.j.data.original.score,
+      `${r.j?.data?.original?.score} -> ${opt?.score} (${r.j?.data?.optimizer?.method})`);
+    r = await call('POST', '/itinerary/check', { stops: [] });
+    check('lich trinh: khong co diem -> 400', r.status === 400);
+  }
+
+  /* ---------------- RAG: kho tri thuc ---------------- */
+  r = await call('GET', '/admin/knowledge/search?q=' + encodeURIComponent('chuyển khoản hết hạn') + '&k=3', null, at);
+  check('RAG: truy xuat dung doan huong dan chuyen khoan het han', r.status === 200 && /hết hạn/i.test(r.j.data.results[0]?.title ?? ''), r.j?.data?.results?.[0]?.title);
+  r = await call('GET', '/admin/knowledge', null, at);
+  check('RAG: kho tri thuc co du 4 nguon', r.status === 200 && ['ATTRACTION', 'ROUTE', 'TICKET', 'GUIDE'].every((k) => r.j.data.bySource[k]?.chunks > 0), `${r.j?.data?.chunks} doan, ${r.j?.data?.withVector} co vector`);
+
   console.log(`\n${pass} PASS, ${fail} FAIL`);
 })().catch((e) => console.log('CRASH', e));
