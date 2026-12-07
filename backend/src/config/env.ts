@@ -6,7 +6,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 
 // .env: cau hinh chung (run-all.bat tu ghi lai moi lan chay)
-// .env.local: thong tin bi mat do ban tu dien (SMTP, SMS) - KHONG bi ghi de, KHONG day len GitHub
+// .env.local: thong tin bi mat do ban tu dien (SMTP, Firebase, Gemini) - KHONG bi ghi de, KHONG day len GitHub
 dotenv.config();
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local'), override: true });
 
@@ -106,45 +106,20 @@ export const env = {
     timeoutMs: Number(process.env.GEMINI_TIMEOUT_MS || 25000),
     /** Muc "suy nghi" cua model Gemini 3+: low = nhanh, du cho goi cong cu (de trong = mac dinh cua model) */
     thinkingLevel: (process.env.GEMINI_THINKING_LEVEL ?? 'low').trim(),
-    /** Tim dia chi ngoai danh sach tram / dia diem (OpenStreetMap Nominatim) - dat GEOCODER=off de tat */
+    /** Tim dia chi that (so nha) tren OpenStreetMap (Nominatim; tai so nha qua Overpass) - dat GEOCODER=off de tat */
     geocoder: (process.env.GEOCODER || 'nominatim').toLowerCase(),
   },
 
-  /** Gui SMS: twilio | esms | speedsms | console (chi de thu) */
-  sms: {
-    provider: (process.env.SMS_PROVIDER || '').toLowerCase(),
-    twilio: {
-      accountSid: process.env.TWILIO_ACCOUNT_SID || '',
-      authToken: process.env.TWILIO_AUTH_TOKEN || '',
-      from: process.env.TWILIO_FROM || '',
-      messagingServiceSid: process.env.TWILIO_MESSAGING_SERVICE_SID || '',
-    },
-    esms: {
-      apiKey: process.env.ESMS_API_KEY || '',
-      secretKey: process.env.ESMS_SECRET_KEY || '',
-      brandname: process.env.ESMS_BRANDNAME || '',
-      sandbox: bool('ESMS_SANDBOX', false),
-    },
-    speedsms: {
-      token: process.env.SPEEDSMS_TOKEN || '',
-      sender: process.env.SPEEDSMS_SENDER || '',
-      smsType: Number(process.env.SPEEDSMS_TYPE || 2),
-    },
-  },
-
   /**
-   * Firebase Authentication: Firebase gui email xac minh va ma SMS khi dang ky.
-   * Lay o Firebase Console > Project settings > Your apps (Web). Web config la thong tin cong khai.
-   * FIREBASE_EMAIL / FIREBASE_SMS = false de tat tung kenh (vd. chua bat Blaze nen chua gui SMS duoc).
+   * Firebase Authentication: Firebase gui email xac minh khi dang ky.
+   * Lay o Firebase Console > Project settings > Your apps (Web). Web API key la thong tin cong khai.
+   * FIREBASE_EMAIL = false de quay ve gui ma 6 so qua SMTP.
    */
   firebase: {
     apiKey: (process.env.FIREBASE_API_KEY || '').trim(),
     projectId: (process.env.FIREBASE_PROJECT_ID || '').trim(),
-    authDomain: (process.env.FIREBASE_AUTH_DOMAIN || '').trim(),
-    appId: (process.env.FIREBASE_APP_ID || '').trim(),
     email: bool('FIREBASE_EMAIL', true),
-    sms: bool('FIREBASE_SMS', true),
-    /** Thoi gian cho nguoi dung bam link trong email / nhap ma SMS (phut) */
+    /** Thoi gian cho nguoi dung bam link trong email (phut) */
     ttlMinutes: Number(process.env.FIREBASE_VERIFY_TTL_MINUTES || 30),
   },
 };

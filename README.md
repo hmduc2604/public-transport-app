@@ -16,20 +16,26 @@ public-transport-app/
 │   ├── 02_seed.sql              Dữ liệu mẫu: 571 trạm vị trí thật, 22 tuyến (20 bus + Metro 2A, 3.1), 34 điểm tham quan...
 │   ├── 03_test_queries.sql      Truy vấn kiểm thử (nearby, join, thống kê)
 │   ├── 04_upgrade_existing_db.sql  Dùng khi ĐÃ CÓ DB cũ, không muốn xóa dữ liệu
-│   ├── 05 … 12_*.sql            Nâng cấp DB đang chạy (ảnh, chi tiết địa điểm, xác nhận đăng ký, thanh toán, sửa dữ liệu, AI, 14 địa điểm mới) – chạy bằng upgrade-db.bat
-│   └── 99_cleanup_test_data.sql Dọn trạm / tuyến do api-test tạo
+│   ├── 05 … 19_*.sql            Nâng cấp DB đang chạy (ảnh, chi tiết địa điểm, xác nhận đăng ký, thanh toán, sửa dữ liệu, AI, 14 địa điểm mới, thanh toán thử nghiệm + RAG, xóa người dùng) – chạy bằng upgrade-db.bat
+│   ├── 98_test_users.sql        2 tài khoản thử cho test xóa người dùng (api-test.bat tự chạy)
+│   └── 99_cleanup_test_data.sql Dọn trạm / tuyến / tài khoản thử do api-test tạo
 ├── backend/             ← API (tách riêng, xem backend/README.md)
 ├── frontend/            ← Giao diện React
+├── android/             ← App Android cho khách hàng (Kotlin + Jetpack Compose, xem android/README.md)
 └── docs/API.md          ← API contract đầy đủ cho cả nhóm
 ```
 
-## Phân công theo code
+## Phân công theo module
 
-| Người | Module | Backend (backend/src) | Frontend (frontend/src) |
-|---|---|---|---|
-| Người 1 – Map + Routing | Transport, Attractions, Routing | `algorithms/*`, `services/routing, transport, attraction.service.ts` | `pages/MapPage`, `HomePage`, `AttractionDetailPage`, `components/MapView` |
-| Người 2 – User + Ticket + Payment | Auth, Ticket, Order, Payment, History | `services/auth, ticket, order, tripHistory.service.ts` | `pages/LoginPage, BuyTicketPage, PaymentPage, TicketDetailPage...` |
-| Người 3 – Backend + Admin | Kiến trúc, DB, JWT/RBAC, Admin CRUD, Thống kê | `config/*`, `middleware/*`, `utils/*`, `repositories/*`, `services/admin.service.ts` | `pages/admin/*`, `layouts/AdminLayout` |
+Mỗi người làm trọn một module: bảng dữ liệu, API, giao diện người dùng và trang quản trị của phần mình. Trưởng nhóm: Đỗ Chí Thành. Hoàng Minh Đức giữ thêm phần nền tảng dùng chung (kiến trúc, cơ sở dữ liệu, bảo mật, kiểm thử).
+
+| Người | Module | Backend (`backend/src`) | Frontend (`frontend/src`) | Bảng dữ liệu |
+|---|---|---|---|---|
+| **Trịnh Quang Bách** (B22DCVT045) | **1. Bản đồ, mạng lưới và tìm đường**: dữ liệu trạm, tuyến, lịch chạy; tìm lộ trình đa phương thức 4 tiêu chí (đồ thị + Dijkstra, Top 3); đường phố (OSRM) và đường ray Metro thật; tìm địa chỉ có số nhà; quản trị mạng lưới | `algorithms/*`, `config/routing.config.ts`, `data/metroTracks.ts`, `services/routing, transport, roadGeometry, metroTrack, geocoding`, `services/address/*`, repo `station, route, trip, transitNetwork, transport`, `tests/routing.test.ts` | `MapPage`, `MapView`, `LocationPicker`, `RouteCard`, `RouteSteps`, `TransitLines`; quản trị Trạm, Tuyến (`RouteStationsEditor`), Lịch chạy, Phương tiện, Loại phương tiện | `TransportTypes`, `Vehicles`, `Stations`, `Routes`, `RouteStations`, `Trips`, `StopTimes`; file `data/osm-addresses.json` |
+| **Đỗ Chí Thành** (B22DCVT512, trưởng nhóm) | **2. Người dùng, vé và thanh toán**: đăng ký xác minh email, đăng nhập, hồ sơ; vé lượt, vé tháng, bảng giá; thanh toán thẻ (OTP 3-D Secure thử nghiệm) và chuyển khoản VietQR + webhook SePay; vé QR, soát vé; lịch sử chuyến đi | `services/auth, firebaseAuth, notification, ticket, order, payment, tripHistory`, repo `user, verification, ticket, order, payment, fareRule, tripHistory`, `utils/card, paymentSandbox, qr, vietqr, phone` | `LoginPage`, `RegisterPage`, `ProfilePage`, `BuyTicketPage`, `PaymentPage`, `CardPaymentPage`, `TransferPaymentPage`, `TicketsPage`, `TicketDetailPage`, `HistoryPage`, `components/payment/*`; quản trị Người dùng, Loại vé, Bảng giá, Đơn hàng, Thanh toán, Soát vé | `Users`, `VerificationCodes`, `TicketTypes`, `FareRules`, `Orders`, `OrderDetails`, `Payments`, `PaymentSettings`, `Tickets`, `TripHistories` |
+| **Hoàng Minh Đức** (B22DCCN225) | **3. Khám phá, AI và nền tảng hệ thống**: điểm tham quan, gợi ý theo sở thích; trợ lý AI, kho tri thức RAG, hỏi đáp địa điểm, tư vấn chọn vé, kiểm tra và tối ưu lịch trình; kiến trúc, cơ sở dữ liệu chung, JWT/phân quyền, trang quản trị chung và thống kê, script chạy và kiểm thử | `services/attraction, recommendation, admin`, `services/ai/*`, `services/itinerary/*`, `config/database, env, schema, bootstrap`, `middleware/*`, `utils` dùng chung, repo `attraction, aiData, knowledge, statistics` | `HomePage`, `AttractionDetailPage`, `AssistantPage`, `ItineraryPage`, `AboutPage`, `PlaceQa`, `TicketAdvisor`, `layouts/*`; quản trị Tổng quan, Địa điểm, Kho tri thức, khung `CrudPage` | `TouristAttractions`, `AttractionStations`, `AttractionImages`, `AttractionEmbeddings`, `AttractionViews`, `KnowledgeChunks` |
+
+Chỗ hai module gặp nhau: tìm đường (module 1) đọc giá vé trong `FareRules` và vé tháng còn hạn (module 2) để tính chi phí; tư vấn chọn vé (module 3) gọi bộ tìm đường (module 1) và bảng giá (module 2). `api-test.js`: mỗi người viết test cho module của mình, Đức giữ bộ test chung.
 
 ## Chạy nhanh trên máy này (Docker + 1 cú nhấp)
 
@@ -39,9 +45,9 @@ Máy chưa cài SQL Server nên dùng SQL Server 2022 trong Docker (container `p
 |---|---|
 | `run-all.bat` | Bật Docker → bật SQL Server → tạo DB lần đầu → ghi `backend/.env` → `npm install` → chạy backend (cửa sổ "HanoiGo Backend") + frontend ("HanoiGo Frontend") → mở http://localhost:5173 |
 | `reset-db.bat` | Xóa container và tạo lại database + dữ liệu mẫu từ đầu (sau đó tắt/mở lại cửa sổ backend để băm lại mật khẩu seed) |
-| `api-test.bat` | Chạy 111 test API toàn luồng (gồm các trường hợp lỗi / bảo mật và chức năng AI), kết quả ở `api-test.log` |
+| `api-test.bat` | Chạy 147 test API toàn luồng (gồm các trường hợp lỗi / bảo mật, chức năng AI, kiểm tra lịch trình và xóa người dùng), kết quả ở `api-test.log` |
 | `stability-test.bat` | Kiểm tra độ ổn định: chịu tải đồng thời (≈ 3.000 request), thanh toán trùng cùng lúc, và **tắt SQL Server 10 giây** rồi bật lại để xem backend có tự phục hồi không. Chỉ chạy trên máy thử nghiệm; kết quả ở `stability-test.log` |
-| `upgrade-db.bat` | Cập nhật database đang chạy lên bản mới nhất (chạy lần lượt `05` → `12`, không xóa dữ liệu, chạy lại nhiều lần vẫn an toàn) |
+| `upgrade-db.bat` | Cập nhật database đang chạy lên bản mới nhất (chạy lần lượt `05` → `19`, không xóa dữ liệu, chạy lại nhiều lần vẫn an toàn) |
 | `install-deps.bat` | Cài / cập nhật thư viện cho backend + frontend, xong tự khởi động lại 2 cửa sổ |
 | `restart-app.bat` | Khởi động lại backend + frontend (khi backend bị treo hoặc vừa đổi thư viện) |
 
@@ -247,6 +253,23 @@ Khi đang xem một lộ trình, bản đồ ẩn các trạm và địa điểm
 Metro đi trên cao nên vẫn nối thẳng giữa các ga. Cấu hình trong `backend/src/config/routing.config.ts` (`roadRouting`), tắt bằng `ROAD_ROUTING=false` trong `backend/.env`.
 
 
+## Địa chỉ thật trên bản đồ (số nhà OpenStreetMap)
+
+Ô **Điểm đi / Điểm đến**, ô tìm ở trang chủ và trợ lý AI tìm được địa chỉ có số nhà như `20 Thụy Khuê`, `33 Trích Sài`, `1 Đại Cồ Việt` (gõ không dấu cũng được), không chỉ 50 địa điểm và 571 trạm có sẵn.
+
+| Trường hợp | Cách tìm | Ví dụ |
+|---|---|---|
+| OpenStreetMap có đúng số nhà | Lấy vị trí số nhà đó | `20 Thụy Khuê` → 20 Đường Thụy Khuê, Phường Tây Hồ |
+| OpenStreetMap chưa có số nhà đó | **Nội suy** giữa 2 số gần nhất cùng bên đường (cùng lẻ / cùng chẵn), ghi rõ "vị trí ước tính" | `33 Trích Sài` → ước tính giữa số 23 và số 45 |
+| Tên phố, tên địa điểm | OpenStreetMap Nominatim (giới hạn trong vùng Hà Nội) | `Phố Trích Sài`, `Đại học Bách khoa` |
+| Bấm lên bản đồ | Tìm ngược ra địa chỉ gần nhất | "Gần 65 Phố Nguyễn Đình Thi" |
+
+- **Dữ liệu**: `backend/data/osm-addresses.json` gồm **27.202 số nhà trên khoảng 2.200 phố** của Hà Nội tải từ OpenStreetMap ngày 01/12/2026, mỗi số nhà kèm tọa độ, tên tòa nhà/cửa hàng và **phường/xã sau sáp nhập 2025** (gán bằng ranh giới hành chính OSM). Backend nạp file vào RAM khi khởi động (~150 ms); gợi ý khi đang gõ chỉ đọc RAM nên trả về trong khoảng 10 ms, không gọi dịch vụ ngoài.
+- **Cập nhật dữ liệu**: chạy `update-addresses.bat` (tải qua Overpass API, thử lần lượt các máy chủ nếu máy chủ chính quá tải; mất 2–3 phút). Backend tự nạp lại file mới trong vòng 1 phút. Thiếu file thì backend tự tải trong nền khi khởi động.
+- **Giới hạn**: OpenStreetMap chưa có hết số nhà ở Hà Nội, nên vị trí nội suy chỉ là ước tính (thường lệch vài chục mét) và giao diện ghi rõ điều đó. Nominatim chỉ được gọi khi người dùng bấm tìm (theo chính sách: tối đa 1 yêu cầu/giây, có cache 24 giờ); đặt `GEOCODER=off` trong `backend/.env` để tắt khi không có mạng.
+- **Bản quyền**: dữ liệu © OpenStreetMap contributors, giấy phép ODbL 1.0; bản đồ đã ghi nguồn ở góc dưới.
+- Code: `backend/src/services/address/` (tải dữ liệu, chỉ mục số nhà, nội suy), `services/geocoding.service.ts` (Nominatim), `routes/geocode.routes.ts`; giao diện `frontend/src/components/LocationPicker.tsx`.
+
 ## Địa điểm tham quan: thông tin và ảnh
 
 - **Thông tin chi tiết** cho 34 địa điểm: giới thiệu, lịch sử, điểm nổi bật, giờ mở cửa, giá vé (tra cứu 11/2026 – có thể thay đổi), thời gian tham quan gợi ý, thời điểm đẹp nhất, lưu ý khi tham quan, **thông tin nhanh** (năm xây dựng, xếp hạng di tích...) và **mốc lịch sử** (cả 34 địa điểm, mỗi nơi ít nhất 4 thông tin nhanh và 2 mốc). Thẻ ở mục **Khám phá** hiện nhanh địa chỉ, giờ mở cửa, thời gian tham quan, giá vé và số ảnh.
@@ -257,42 +280,34 @@ Metro đi trên cao nên vẫn nối thẳng giữa các ga. Cấu hình trong `
 - Database đã có dữ liệu: chạy `upgrade-db.bat` (chạy `05_attraction_images.sql`, `06_attraction_details.sql`, `10_attraction_guide.sql`, không xóa dữ liệu khác).
 - Tải lại ảnh nếu thiếu: `download-images.bat` (chỉ tải file chưa có; Wikimedia giới hạn tốc độ nên mất khoảng 20–30 phút cho lần đầu).
 
-## Đăng ký có xác nhận qua Email / SMS
+## Đăng ký có xác nhận qua email
 
-- **Đăng ký 2 bước**: nhập họ tên, email, số điện thoại, mật khẩu → chọn nhận **mã 6 số** qua **Email** hoặc **SMS** → nhập mã → tài khoản mới được tạo trong bảng `Users` (kèm `EmailVerifiedAt` / `PhoneVerifiedAt`). Trước khi nhập đúng mã, thông tin chỉ nằm tạm trong bảng `VerificationCodes` (mật khẩu đã băm, mã chỉ lưu dạng hash).
-- Mã hết hạn sau 5 phút, sai tối đa 5 lần, gửi lại sau 60 giây, tối đa 5 mã/giờ cho mỗi email/SĐT.
+- **Đăng ký 2 bước**: nhập họ tên, email, số điện thoại, mật khẩu → xác minh **email** → tài khoản mới được tạo trong bảng `Users` (kèm `EmailVerifiedAt`). Trước khi xác minh xong, thông tin chỉ nằm tạm trong bảng `VerificationCodes` (mật khẩu đã băm, mã chỉ lưu dạng hash).
+- Số điện thoại **không xác minh qua SMS**: hệ thống chỉ kiểm tra đúng định dạng số di động Việt Nam và không trùng với tài khoản khác, rồi lưu lại để đăng nhập và liên hệ. API `POST /auth/register` không còn nhận `channel: "SMS"` (trả 400).
+- Mã hết hạn sau 5 phút, sai tối đa 5 lần, gửi lại sau 60 giây, tối đa 5 mã/giờ cho mỗi email.
 - **Đăng nhập** bằng email **hoặc** số điện thoại (0912345678, +84 912 345 678…). Số điện thoại không được trùng giữa các tài khoản.
-- Chưa cấu hình gửi → API trả lỗi 503 `NOTIFY_NOT_CONFIGURED`, trang đăng ký báo rõ (không giả vờ gửi).
+- Chưa cấu hình gửi email → API trả lỗi 503 `NOTIFY_NOT_CONFIGURED`, trang đăng ký báo rõ (không giả vờ gửi).
 - Database đang chạy: chạy `upgrade-db.bat` (có `07_auth_verification.sql`). Cài thư viện gửi mail: `install-deps.bat` (nodemailer).
 
-### Cách 1 (khuyên dùng): Firebase Authentication gửi email xác minh và mã SMS
+### Cách 1 (khuyên dùng): Firebase Authentication gửi email xác minh
 
-Làm theo tài liệu Firebase Auth cho web (https://firebase.google.com/docs/auth/web/start). Khi đã cấu hình, đăng ký chạy như sau:
-
-| Kênh | Ai gửi | Người dùng làm gì |
-|---|---|---|
-| Email | Backend gọi Firebase REST API (`services/firebaseAuth.service.ts`), Firebase gửi email có **link xác minh** | Bấm link trong email; trang đăng ký tự hỏi backend mỗi 5 giây và tạo tài khoản ngay khi email được xác minh |
-| SMS | Trình duyệt gọi Firebase JS SDK (`frontend/src/services/firebasePhone.ts`): reCAPTCHA ẩn → `signInWithPhoneNumber` | Nhập mã 6 số; trình duyệt gửi ID token Firebase lên backend, backend gọi `accounts:lookup` để đối chiếu đúng số đã đăng ký rồi mới tạo tài khoản |
+Làm theo tài liệu Firebase Auth (https://firebase.google.com/docs/auth/web/start). Backend gọi Firebase REST API (`services/firebaseAuth.service.ts`), Firebase gửi email có **link xác minh**. Người dùng bấm link trong email; trang đăng ký tự hỏi backend mỗi 5 giây và tạo tài khoản ngay khi email được xác minh.
 
 Các bước trong Firebase Console (https://console.firebase.google.com):
 
-1. Tạo project → **Add app → Web** → chép `apiKey`, `projectId`, `appId`.
-2. **Security → Authentication → Sign-in method**: bật **Email/Password** (cho email) và **Phone** (cho SMS).
-3. **Authentication → Settings → Authorized domains**: thêm `localhost` và `127.0.0.1`. Firebase **không gửi SMS khi trang mở bằng `localhost`**, nên khi thử SMS hãy mở **http://127.0.0.1:5173** (Vite đã được đặt nghe ở 127.0.0.1).
-4. SMS: Firebase chỉ gửi SMS thật khi project đã liên kết tài khoản thanh toán (gói **Blaze**, tính phí theo tin) và **SMS region policy** cho phép Việt Nam. Để demo miễn phí: **Phone → Phone numbers for testing**, thêm số giả (vd `+84 900 000 001`, mã `123456`) rồi đăng ký bằng số `0900000001`.
-5. Điền vào `backend/.env.local` (web config của Firebase là thông tin công khai, không phải mật khẩu):
+1. Tạo project → **Add app → Web** → chép `apiKey`, `projectId`.
+2. **Security → Authentication → Sign-in method**: bật **Email/Password**.
+3. Điền vào `backend/.env.local` (Web API key của Firebase là thông tin công khai, không phải mật khẩu):
 
 ```ini
 FIREBASE_API_KEY=AIza...
 FIREBASE_PROJECT_ID=hanoigo-xxxx
-FIREBASE_APP_ID=1:1234567890:web:abcdef
-# FIREBASE_AUTH_DOMAIN=hanoigo-xxxx.firebaseapp.com   (mặc định <projectId>.firebaseapp.com)
-# FIREBASE_SMS=false   (tắt SMS nếu chưa bật Blaze / chưa có số thử)
+# FIREBASE_EMAIL=false   (tắt Firebase, quay về cách 2)
 ```
 
-Giới hạn của Firebase: email xác minh 1.000 thư/ngày ở gói miễn phí; SMS 3.000 tin/ngày, mỗi IP 150 lần/giờ. Nếu không cấu hình Firebase, hệ thống dùng cách 2 bên dưới.
+Giới hạn của Firebase: email xác minh 1.000 thư/ngày ở gói miễn phí. Nếu không cấu hình Firebase, hệ thống dùng cách 2 bên dưới.
 
-### Cách 2: backend tự gửi mã 6 số — tạo file `backend/.env.local`
+### Cách 2: backend tự gửi mã 6 số qua email — tạo file `backend/.env.local`
 
 File này chứa thông tin bí mật: **không** bị `run-all.bat` ghi đè và **không** được đẩy lên GitHub. Tạo file rồi điền giá trị của bạn, lưu lại là backend tự khởi động lại.
 
@@ -306,25 +321,9 @@ SMTP_SECURE=true
 SMTP_USER=ban@gmail.com
 SMTP_PASS=xxxxxxxxxxxxxxxx
 MAIL_FROM=ban@gmail.com
-
-# ---- SMS: chọn 1 trong twilio | esms | speedsms ----
-SMS_PROVIDER=twilio
-# Twilio (https://console.twilio.com) - tài khoản dùng thử chỉ gửi tới số đã xác minh trong Twilio
-TWILIO_ACCOUNT_SID=ACxxxxxxxx
-TWILIO_AUTH_TOKEN=xxxxxxxx
-TWILIO_FROM=+1xxxxxxxxxx
-# eSMS.vn - cần Brandname + mẫu tin CSKH đã được duyệt
-# SMS_PROVIDER=esms
-# ESMS_API_KEY=...
-# ESMS_SECRET_KEY=...
-# ESMS_BRANDNAME=...
-# SpeedSMS.vn - access token ở Settings > Profile; SPEEDSMS_TYPE=2 (CSKH) hoặc 3 (brandname riêng + SPEEDSMS_SENDER)
-# SMS_PROVIDER=speedsms
-# SPEEDSMS_TOKEN=...
-# SPEEDSMS_TYPE=2
 ```
 
-Kiểm tra: mở `http://localhost:5000/api/v1/auth/verification-channels` → `"email": true` / `"sms": true` là đã sẵn sàng; `emailProvider` / `smsProvider` cho biết kênh đó dùng `firebase` hay `local`.
+Kiểm tra: mở `http://localhost:5000/api/v1/auth/verification-channels` → `"email": true` là đã sẵn sàng; `emailProvider` cho biết đang dùng `firebase` hay `local`.
 
 ## Chức năng AI: trợ lý lập lộ trình, gợi ý theo sở thích, tư vấn chọn vé, hỏi đáp địa điểm
 
@@ -370,6 +369,35 @@ Chỉ còn 2 phương thức (đã bỏ ví điện tử): `/payment/:orderId` c
 - **Bước bắt buộc**: đăng nhập admin → **Thanh toán** → nhập **ngân hàng, số tài khoản, tên chủ tài khoản** nhận tiền. Chưa nhập thì lựa chọn chuyển khoản bị tắt.
 
 **Database**: bảng `Payments` thêm cột `CardBrand`, `CardLast4`, `TransferContent`, `ExpiresAt`, `CustomerNotifiedAt`, `ConfirmedBy`, `BankReference`, `Note`, `CreatedAt` và trạng thái `EXPIRED` / `CANCELLED`; bảng mới `PaymentSettings`. Database đang chạy: chạy `upgrade-db.bat` (có `08_payment_methods.sql`).
+
+## Ứng dụng Android cho khách hàng (05/12/2026)
+
+Thư mục `android/` là project Android Studio (Kotlin + Jetpack Compose, Material 3) cho người dùng: trang chủ + gợi ý AI, **chỉ đường** (GPS, địa điểm, trạm, số nhà; bản đồ OpenStreetMap), khám phá địa điểm + hỏi đáp AI, trạm / tuyến, **mua vé và thanh toán** (thẻ có OTP, chuyển khoản VietQR), **vé QR**, trợ lý AI, tài khoản, đơn hàng, lịch sử chuyến đi, giao diện **Sáng / Tối / Theo thiết bị** (nút mặt trời / mặt trăng ở Trang chủ, mục Giao diện ở Tài khoản). App gọi chung API `/api/v1` nên dùng chung tài khoản và dữ liệu với web; phần quản trị vẫn ở web.
+
+- Mở: Android Studio → *File → Open* → thư mục `android` → Run. Hoặc bấm `android/run-on-emulator.bat` (mở máy ảo, cài và mở app) / `android/build-apk.bat` (build APK).
+- Máy ảo gọi backend qua `http://10.0.2.2:5000` (mặc định). Điện thoại thật: cùng Wi-Fi, đổi trong app *Tài khoản → Máy chủ* thành `http://<IP máy tính>:5000` và mở cổng 5000 trên Windows Firewall.
+- Backend thêm đường dẫn tĩnh `/images/...` (ảnh địa điểm trong `frontend/public/images`) để app tải ảnh trực tiếp từ backend.
+- Chi tiết chức năng, cấu trúc mã nguồn, phiên bản công cụ: `android/README.md`.
+
+**Cập nhật 06/12/2026 (bản 1.1)**: app có thêm **Kiểm tra & tối ưu lịch trình** (viết tự do hoặc chọn từng điểm; điểm 0–100, phương án sắp xếp tốt hơn, nhận xét AI có nguồn, bản đồ và dòng thời gian từng chặng), **chọn điểm trên bản đồ**, gợi ý theo **sở thích** / **gần tôi**, số trích nguồn trong câu trả lời AI, nút **Thêm vào lịch trình** ở trang địa điểm, màn **Giới thiệu**, kéo xuống để tải lại. Sửa lỗi giờ từng bước chưa cộng thời gian chờ xe, ô số thẻ / tên chủ thẻ khi gõ, Back lúc chờ OTP, đăng ký / đổi mật khẩu thiếu kiểm tra (danh sách đầy đủ trong `android/README.md`).
+
+- Unit test: `android/run-tests.bat` (46 test, JUnit) – `android/build-apk.bat` cũng tự chạy sau khi build.
+- Backend: `POST /itinerary/check` nhận điểm `geo:lat,lng|Tên` để giữ tên điểm chọn trên bản đồ; số điểm tăng của phương án đề xuất (`improvement.scoreGain`) nay tính sau khi trừ lỗi "Có cách sắp xếp tốt hơn" (trước đây web và app ghi 61 → 77 là +8, đúng phải là +16). `api-test.bat` thêm 2 test (147).
+
+## Quản trị viên xóa người dùng (05/12/2026)
+
+Trang quản trị **Người dùng** có thêm nút **Xóa** (không hiện ở dòng của chính mình). Hộp xác nhận cho biết người đó có đơn hàng hay chưa, bao nhiêu đơn đang chờ thanh toán và vé còn hạn sẽ bị hủy; xóa xong có thông báo kết quả ngay trên trang.
+
+| Trường hợp | Kết quả |
+|---|---|
+| Chưa từng đặt đơn | Xóa hẳn tài khoản cùng lịch sử chuyến đi, lịch sử xem địa điểm, mã xác minh |
+| Đã có đơn hàng | **Ẩn danh hóa**: xóa họ tên, email, SĐT, mật khẩu; trạng thái `DELETED`. Đơn, giao dịch, vé **được giữ lại** để doanh thu và đối soát không bị lệch. Đơn chờ thanh toán (kèm mã chuyển khoản đang chờ) bị hủy; vé còn hạn bị hủy, soát vé báo không hợp lệ |
+| Sau khi xóa | Người dùng bị đăng xuất ngay (token cũ nhận 401), không đăng nhập lại được; email và SĐT được giải phóng để đăng ký tài khoản mới. Tài khoản đã xóa không hiện trong danh sách, không tính vào thống kê; xem lại bằng bộ lọc **Trạng thái: Đã xóa** |
+| Bị chặn | Tự xóa chính mình (400); sửa / mở khóa / xóa lại tài khoản đã xóa (404); người dùng thường gọi API (403) |
+
+- API: `DELETE /admin/users/:id` (xem `docs/API.md`). Code: `services/admin.service.ts` (`deleteUser`), `repositories/user.repository.ts` (`deleteAccount`, chạy trong một transaction), `pages/admin/UsersPage.tsx`.
+- Database: `Users.Status` thêm giá trị `DELETED`. Backend tự cập nhật khi khởi động; hoặc chạy `upgrade-db.bat` (có `19_user_delete.sql`); cài mới: đã có trong `01_database.sql`.
+- Test: `api-test.bat` tạo 2 tài khoản thử (`database/98_test_users.sql`), xóa thật cả hai trường hợp, rồi dọn sạch chúng cùng đơn hàng (`99_cleanup_test_data.sql`). Chạy `node api-test.js` trực tiếp thì phần này báo `SKIP`. Kết quả 05/12/2026: **145/145** (thêm 17 test xóa người dùng).
 
 ## Kiểm tra tổng thể và các lỗi đã sửa (11/2026)
 

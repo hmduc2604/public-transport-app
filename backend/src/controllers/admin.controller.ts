@@ -24,6 +24,16 @@ export const adminController = {
   getUser: async (req: Request, res: Response) => ok(res, await adminService.getUser(id(req))),
   updateUser: async (req: Request, res: Response) =>
     ok(res, await adminService.updateUser(id(req), body(req, schemas.adminUser, true), req.user!), 'Cập nhật thành công'),
+  deleteUser: async (req: Request, res: Response) => {
+    const r = await adminService.deleteUser(id(req), req.user!);
+    return ok(
+      res,
+      r,
+      r.mode === 'REMOVED'
+        ? 'Đã xóa người dùng'
+        : 'Đã xóa tài khoản: thông tin cá nhân đã được xóa, lịch sử đơn hàng được giữ lại để đối soát',
+    );
+  },
 
   /* ---------- Transport types ---------- */
   listTransportTypes: async (_req: Request, res: Response) => ok(res, await adminService.listTransportTypes()),

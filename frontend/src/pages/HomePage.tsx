@@ -3,6 +3,7 @@ import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { attractionApi } from '../services/attractionApi';
 import { aiApi } from '../services/aiApi';
+import { geocodeApi } from '../services/geocodeApi';
 import { errorMessage } from '../services/api';
 import { Attraction, SuggestionResult } from '../types';
 import { AttractionCard, categoryIcon } from '../components/AttractionCard';
@@ -50,13 +51,28 @@ export default function HomePage() {
     return (allPlaces.data ?? []).filter((a) => fold(`${a.name} ${a.category ?? ''} ${a.address ?? ''}`).includes(q)).slice(0, 6);
   }, [dest, allPlaces.data]);
   const goTo = (a: Attraction) => navigate(`/map?to=attraction:${a.attractionId}`);
-  const onDestSubmit = (e: FormEvent) => {
+  const [destSearching, setDestSearching] = useState(false);
+  const [destMsg, setDestMsg] = useState<string | null>(null);
+  const onDestSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const pick = destMatches[destActive] ?? destMatches[0];
     if (pick) return goTo(pick);
-    if (!dest.trim()) return navigate('/map');
-    // Khong khop dia diem nao -> loc danh sach Kham pha theo chu da go
-    setSearch(dest.trim());
+    const q = dest.trim();
+    if (!q) return navigate('/map');
+    // Khong khop diem tham quan nao -> tim dia chi that tren ban do (vd "20 Thụy Khuê"), mo ban do voi diem den do
+    setDestSearching(true);
+    setDestMsg(null);
+    try {
+      const [r] = await geocodeApi.search(q);
+      if (r) return navigate(`/map?to=geo:${r.latitude.toFixed(6)},${r.longitude.toFixed(6)}&toName=${encodeURIComponent(r.name)}`);
+      setDestMsg(`Không tìm thấy “${q}” trên bản đồ, đây là các địa điểm có chữ này.`);
+    } catch {
+      setDestMsg('Chưa tìm được địa chỉ trên bản đồ lúc này, đây là các địa điểm có chữ này.');
+    } finally {
+      setDestSearching(false);
+    }
+    // Khong thay dia chi -> loc danh sach Kham pha theo chu da go
+    setSearch(q);
     document.getElementById('explore')?.scrollIntoView({ behavior: 'smooth' });
   };
   const onDestKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -134,7 +150,7 @@ export default function HomePage() {
               onFocus={() => setDestOpen(true)}
               onBlur={() => window.setTimeout(() => setDestOpen(false), 150)}
               onKeyDown={onDestKey}
-              placeholder="Nhập điểm đến: Văn Miếu, Hồ Tây, Lotte Mall…"
+              placeholder="Nhập điểm đến: Văn Miếu, Lotte Mall, 20 Thụy Khuê…"
               aria-label="Điểm đến"
               role="combobox"
               aria-expanded={destOpen && destMatches.length > 0}
@@ -144,7 +160,7 @@ export default function HomePage() {
             />
             <button className="btn btn-accent" type="submit">
               <Icon name="route" size={18} />
-              <span className="btn-label">Tìm đường</span>
+              <span className="btn-label">{destSearching ? 'Đang tìm…' : 'Tìm đường'}</span>
             </button>
             {destOpen && destMatches.length > 0 && (
               <ul className="hero-results" id="hero-results" role="listbox">
@@ -282,6 +298,7 @@ export default function HomePage() {
             </select>
           </div>
         </div>
+        {destMsg && search === dest.trim() && <div className="alert alert-info small">{destMsg}</div>}
         <div className="chips">
           <button className={`chip chip-btn${category === '' ? ' active' : ''}`} onClick={() => setCategory('')}>
             Tất cả

@@ -5,6 +5,7 @@
    - KHONG dong toi du lieu that: chi xoa theo tien to ma thu nghiem
    - Dua lich su quan tam (AttractionViews) cua 2 tai khoan demo an@ / binh@ ve du lieu mau
      (cac lan test / dien tap goi tro ly AI, tim duong se lam hong goi y "Danh cho ban")
+   - Xoa sach 2 tai khoan thu cua test "xoa nguoi dung" (98_test_users.sql) cung don hang, ve, giao dich cua chung
    api-test.bat tu chay file nay sau khi test (khi dung SQL Server trong Docker).
    ===================================================================== */
 SET QUOTED_IDENTIFIER ON;
@@ -66,4 +67,24 @@ BEGIN
     SELECT COUNT(*) AS demoInterestRows FROM AttractionViews v JOIN Users u ON u.UserId = v.UserId
     WHERE u.Email IN ('an@example.com', 'binh@example.com');
 END
+GO
+
+-- Tai khoan thu cua test "xoa nguoi dung" (98_test_users.sql) -> xoa sach ca don hang, ve, giao dich cua chung
+DECLARE @u TABLE (UserId INT PRIMARY KEY);
+IF OBJECT_ID('ApiTestUsers', 'U') IS NOT NULL INSERT @u SELECT UserId FROM ApiTestUsers;
+INSERT @u SELECT UserId FROM Users
+WHERE Email IN ('xoa-test-1@example.com', 'xoa-test-2@example.com') AND UserId NOT IN (SELECT UserId FROM @u);
+DECLARE @n INT;
+BEGIN TRANSACTION;
+DELETE t FROM Tickets t JOIN Orders o ON o.OrderId = t.OrderId WHERE o.UserId IN (SELECT UserId FROM @u);
+DELETE p FROM Payments p JOIN Orders o ON o.OrderId = p.OrderId WHERE o.UserId IN (SELECT UserId FROM @u);
+DELETE d FROM OrderDetails d JOIN Orders o ON o.OrderId = d.OrderId WHERE o.UserId IN (SELECT UserId FROM @u);
+DELETE FROM Orders WHERE UserId IN (SELECT UserId FROM @u);
+DELETE FROM TripHistories WHERE UserId IN (SELECT UserId FROM @u);
+DELETE FROM AttractionViews WHERE UserId IN (SELECT UserId FROM @u);
+DELETE FROM Users WHERE UserId IN (SELECT UserId FROM @u);
+SET @n = @@ROWCOUNT;
+IF OBJECT_ID('ApiTestUsers', 'U') IS NOT NULL DROP TABLE ApiTestUsers;
+COMMIT;
+SELECT ISNULL(@n, 0) AS testUsersRemoved;
 GO

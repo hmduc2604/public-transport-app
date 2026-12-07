@@ -169,7 +169,9 @@ export default function AboutPage() {
                 </span>
                 <span className="member-text">
                   <span className="member-name">{m.name}</span>
-                  {m.studentId && <span className="member-meta">{m.studentId}</span>}
+                  {(m.studentId || m.leader) && (
+                    <span className="member-meta">{[m.studentId, m.leader && 'Trưởng nhóm'].filter(Boolean).join(' · ')}</span>
+                  )}
                   {part && <span className="member-part">{part.title}</span>}
                 </span>
               </li>

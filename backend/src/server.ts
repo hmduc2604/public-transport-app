@@ -5,6 +5,7 @@ import { closePool, getPool } from './config/database';
 import { hashSeedPasswords } from './config/bootstrap';
 import { ensureSchema } from './config/schema';
 import { knowledgeBase } from './services/ai/rag/knowledgeBase.service';
+import { addressIndex } from './services/address/addressIndex.service';
 
 async function main() {
   const app = createApp();
@@ -20,6 +21,8 @@ async function main() {
 
   const server = app.listen(env.port, () => {
     console.log(`🚍 API running at http://localhost:${env.port}/api/v1`);
+    // Nap ~27.000 so nha OpenStreetMap (chua co file -> tu tai trong nen)
+    addressIndex.warmUp();
   });
 
   const shutdown = async () => {

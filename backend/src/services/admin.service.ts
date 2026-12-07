@@ -1,5 +1,5 @@
 /**
- * Service: ADMIN (Nguoi 3)
+ * Service: ADMIN - CRUD chung (Nguoi 3); moi module tu quan tri du lieu cua minh
  * CRUD toan bo du lieu he thong + thong ke.
  *
  * Quy uoc xoa:
@@ -111,7 +111,24 @@ export const adminService = {
   },
 
   async getUser(id: number) {
-    return ensure(await userRepository.findById(id), 'Không tìm thấy người dùng', 'USER_NOT_FOUND');
+    const u = await userRepository.findById(id);
+    // Tai khoan da xoa (an danh hoa) coi nhu khong con ton tai
+    return ensure(u && u.status !== 'DELETED' ? u : null, 'Không tìm thấy người dùng', 'USER_NOT_FOUND');
+  },
+
+  /**
+   * Xoa nguoi dung: chua co don hang -> xoa han; da co don -> an danh hoa, giu don / giao dich de doi soat.
+   * Khong cho tu xoa chinh minh (luon con it nhat 1 quan tri vien dang dang nhap).
+   */
+  async deleteUser(id: number, actor: AuthUser) {
+    if (id === actor.userId) {
+      throw AppError.badRequest('Không thể tự xóa tài khoản của chính mình', 'SELF_MODIFICATION');
+    }
+    await this.getUser(id);
+    const r = await userRepository.deleteAccount(id);
+    if (!r) throw AppError.notFound('Không tìm thấy người dùng', 'USER_NOT_FOUND');
+    invalidateUserCache(id);
+    return { userId: id, ...r };
   },
 
   async updateUser(id: number, data: { fullName?: string; phone?: string; role?: string; status?: string }, actor: AuthUser) {

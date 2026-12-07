@@ -1,6 +1,9 @@
 # API Contract – `/api/v1`
 
 Base URL: `http://localhost:5000/api/v1`
+
+Ảnh địa điểm (đường dẫn `imageUrl` dạng `/images/attractions/...`): backend phục vụ tĩnh tại `http://localhost:5000/images/...` (thư mục `frontend/public/images`) – app Android tải ảnh trực tiếp từ đây; web vẫn lấy qua Vite.
+
 Xác thực: header `Authorization: Bearer <token>` (🔒 = cần đăng nhập, 👑 = cần ADMIN)
 
 **Thành công**
@@ -31,8 +34,12 @@ Lỗi validate có thêm `details`: `{ "email": "Email không hợp lệ" }`.
 
 | Method | URL | Body / Query | Ghi chú |
 |---|---|---|---|
-| POST | `/auth/register` | `{ fullName, email, password, phone? }` | → `{ token, user }` |
-| POST | `/auth/login` | `{ email, password }` | → `{ token, user }` |
+| GET | `/auth/verification-channels` | | → `{ email, emailProvider: "firebase"\|"local"\|null, ttlMinutes, resendSeconds }` |
+| POST | `/auth/register` | `{ fullName, email, phone, password }` | Bước 1: gửi mã 6 số (SMTP) hoặc link xác minh (Firebase) tới **email**, chưa tạo tài khoản → `{ verificationId, channel: "EMAIL", provider, destination, expiresInSeconds, resendInSeconds }`. Không xác minh SĐT qua SMS (`channel: "SMS"` → 400) |
+| POST | `/auth/register/verify` | `{ verificationId, code }` | Bước 2 (SMTP): mã đúng → tạo tài khoản → `{ token, user }` |
+| POST | `/auth/register/firebase/email` | `{ verificationId }` | Bước 2 (Firebase): `{ verified: false }` hoặc `{ verified: true, token, user }` |
+| POST | `/auth/register/resend` | `{ verificationId }` | Gửi lại mã / email sau 60 giây |
+| POST | `/auth/login` | `{ identifier, password }` | `identifier` = email hoặc SĐT → `{ token, user }` |
 | POST | `/auth/logout` | | JWT stateless, client xóa token |
 | GET 🔒 | `/users/me` | | Hồ sơ |
 | PUT 🔒 | `/users/me` | `{ fullName?, phone? }` | |
@@ -40,7 +47,7 @@ Lỗi validate có thêm `details`: `{ "email": "Email không hợp lệ" }`.
 
 `user` = `{ id, userId, name, fullName, email, phone, role: "USER"|"ADMIN", status, createdAt }`
 
-## 2. Transport (Người 1 – Map)
+## 2. Transport (Người 1 – Bản đồ)
 
 | Method | URL | Query | Ghi chú |
 |---|---|---|---|
@@ -55,7 +62,7 @@ Lỗi validate có thêm `details`: `{ "email": "Email không hợp lệ" }`.
 | GET | `/routes/:id/trips` | `upcoming=true?` | lịch chạy |
 | GET | `/trips/:id` | | kèm `stopTimes[]` |
 
-## 3. Attractions (Người 1 – Khám phá)
+## 3. Attractions (Người 3 – Khám phá)
 
 | Method | URL | Query |
 |---|---|---|
@@ -79,7 +86,7 @@ Lỗi validate có thêm `details`: `{ "email": "Email không hợp lệ" }`.
 | `nearbyAttractions` | `{ attractionId, name, category, imageUrl, hoursSummary, priceFrom, imageCount, distanceMeters, walkingMinutes }[]` | Tối đa 4 địa điểm khác trong bán kính 3 km, gần nhất trước |
 | `images` | `{ imageUrl, caption, credit, sourceUrl }[]` | Bộ sưu tập ảnh (kèm tác giả / giấy phép) |
 
-## 4. Routing – API quan trọng nhất
+## 4. Routing – API quan trọng nhất (Người 1)
 
 `POST /routing/search` (đăng nhập không bắt buộc; nếu có token + vé tháng thì chặng đó được tính 0đ)
 
@@ -159,7 +166,7 @@ Response `data`:
 Thanh toán thẻ trả: `{ paymentId, orderId, amount, status: "SUCCESS"|"FAILED", message, cardBrand, cardLast4, ticketIds, order }`.
 Trạng thái giao dịch: `PENDING` → `SUCCESS` | `FAILED` (bị từ chối) | `EXPIRED` (quá hạn, chưa báo chuyển) | `CANCELLED` (hủy đơn / đã trả bằng cách khác).
 
-## 6. Admin 👑 (Người 3) – `/admin/*`
+## 6. Admin 👑 – `/admin/*` (mỗi người làm phần quản trị của module mình)
 
 CRUD chuẩn: `GET /x` · `GET /x/:id` · `POST /x` · `PUT /x/:id` (gửi field nào cập nhật field đó) · `DELETE /x/:id`
 
@@ -183,8 +190,9 @@ Bổ sung:
 | POST | `/admin/routes` | có thể kèm `stations: [...]` |
 | POST | `/admin/trips` | `{ routeId, vehicleId, tripCode, departureTime:"HH:mm", arrivalTime:"HH:mm" }` → tự sinh StopTimes |
 | POST/PUT | `/admin/attractions` | có thể kèm `stations: [{ stationId, walkingDistance, walkingDuration }]`; `highlights` cách nhau bởi `\|`; `facts` (≤ 4000 ký tự) / `timeline` (≤ 8000): mỗi dòng `nhãn \| giá trị`, gửi `null` để xóa |
-| GET | `/admin/users` | `search`, `role`, `status`, `page`, `pageSize` → phân trang |
+| GET | `/admin/users` | `search`, `role`, `status` (ACTIVE / LOCKED / DELETED; mặc định ẩn tài khoản đã xóa), `page`, `pageSize` → phân trang; mỗi dòng có `paidOrders`, `pendingOrders`, `activeTickets` |
 | GET / PUT | `/admin/users/:id` | `{ fullName?, phone?, role?, status: "ACTIVE"|"LOCKED" }` (không tự khóa/hạ quyền chính mình) |
+| DELETE | `/admin/users/:id` | Xóa người dùng (không tự xóa mình → 400 `SELF_MODIFICATION`; tài khoản đã xóa → 404). Chưa có đơn hàng → xóa hẳn (`mode: "REMOVED"`). Đã có đơn → ẩn danh hóa (`mode: "ANONYMIZED"`): giữ đơn, giao dịch, vé để đối soát; xóa họ tên, email, SĐT, mật khẩu, `status = DELETED`; hủy đơn chờ thanh toán, giao dịch đang chờ và vé còn hiệu lực. Trả `{ userId, mode, keptOrders, cancelledOrders, cancelledTickets }`; token cũ của người đó bị chặn ngay (401 `ACCOUNT_INACTIVE`) |
 | GET | `/admin/orders` | `search`, `status`, `page`, `pageSize` |
 | GET | `/admin/orders/:id` · POST `/admin/orders/:id/cancel` | |
 | GET | `/admin/tickets` | `search`, `status`, `type`, `page`, `pageSize` |
@@ -199,7 +207,7 @@ Bổ sung:
 
 Danh sách phân trang trả về: `{ items, total, page, pageSize, totalPages }`.
 
-## 7. Trợ lý AI, gợi ý theo sở thích, tư vấn chọn vé, hỏi đáp địa điểm (Gemini)
+## 7. Trợ lý AI, gợi ý theo sở thích, tư vấn chọn vé, hỏi đáp địa điểm – Gemini (Người 3)
 
 Cần `GEMINI_API_KEY` trong `backend/.env.local`. Không có khóa: gợi ý, tư vấn vé, hỏi đáp vẫn chạy bằng từ khóa (`mode: "basic"`), trợ lý trả `503 AI_NOT_CONFIGURED`.
 
@@ -293,6 +301,19 @@ Ngữ cảnh gửi Gemini chỉ gồm dữ liệu của địa điểm (giới t
 | POST | `/admin/knowledge/reindex` | admin | Lập lại chỉ mục |
 
 `POST /assistant/chat` trả thêm `sources: [{ id, title, url, ... }]` (nguồn RAG được trích) và `itinerary` (thẻ kiểm tra lịch trình khi AI gọi `check_itinerary`). `POST /attractions/:id/ask` trả thêm `sources`.
+
+Điểm trong `/itinerary/check` (`start`, `stops[].place`): `attraction:ID`, `station:ID`, `geo:lat,lng` – thêm `|Tên` để giữ tên hiển thị (vd `geo:21.0368,105.8346|Nhà bạn Lan`, app Android gửi khi chọn điểm trên bản đồ / số nhà) – hoặc tên viết tự do (backend tự tìm, không thấy → 400 `PLACE_NOT_FOUND`). `improvement.scoreGain` = `optimized.score − original.score`, trong đó điểm `original` đã trừ lỗi `ORDER_BETTER` ("Có cách sắp xếp tốt hơn").
+
+## 9. Địa chỉ thật trên bản đồ – OpenStreetMap (Người 1)
+
+| Method | Endpoint | Auth | Mô tả |
+|---|---|---|---|
+| GET | `/geocode/suggest?q=20 Thụy Kh` | – | Gợi ý số nhà khi đang gõ (chỉ mục 27.202 số nhà OSM trong RAM, không gọi dịch vụ ngoài) → `AddressResult[]` |
+| GET | `/geocode/search?q=33 Trích Sài` | – | Người dùng bấm tìm: số nhà (đúng số hoặc nội suy), tên phố, tên địa điểm (Nominatim). 30 lần / 5 phút / IP |
+| GET | `/geocode/reverse?lat=&lng=` | – | Bấm lên bản đồ → địa chỉ gần nhất (`null` nếu ngoài vùng) |
+| GET | `/geocode/stats` | – | `{ count, streets, fetchedAt, source, downloading }` |
+
+`AddressResult` = `{ name: "33 Phố Trích Sài", detail: "Phường Tây Hồ", latitude, longitude, precision: "exact" | "interpolated" | "street" | "place", note? }`. Dùng làm điểm đi/đến: `{ latitude, longitude, name }` trong `/routing/search`, hoặc trên URL bản đồ `/map?to=geo:21.045,105.816&toName=...`.
 
 ## Ghi chú cho cả nhóm
 - JSON dùng **camelCase** (`stationId`, `stationName`...), repository đã alias từ cột PascalCase của SQL Server. Code cũ đọc `StationId` cần đổi sang `stationId`.

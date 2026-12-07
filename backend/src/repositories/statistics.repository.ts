@@ -7,8 +7,8 @@ export const statisticsRepository = {
     const r = await pool.request().input('days', sql.Int, days).query(`
       -- 0. Tong quan
       SELECT
-        (SELECT COUNT(*) FROM Users WHERE Role = 'USER') AS totalUsers,
-        (SELECT COUNT(*) FROM Users WHERE Role = 'USER' AND CreatedAt >= DATEADD(DAY, -@days, SYSDATETIME())) AS newUsers,
+        (SELECT COUNT(*) FROM Users WHERE Role = 'USER' AND Status <> 'DELETED') AS totalUsers,
+        (SELECT COUNT(*) FROM Users WHERE Role = 'USER' AND Status <> 'DELETED' AND CreatedAt >= DATEADD(DAY, -@days, SYSDATETIME())) AS newUsers,
         (SELECT COUNT(*) FROM Stations WHERE Status = 'ACTIVE') AS totalStations,
         (SELECT COUNT(*) FROM Routes WHERE Status = 'ACTIVE') AS totalRoutes,
         (SELECT COUNT(*) FROM Vehicles) AS totalVehicles,

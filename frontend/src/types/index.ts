@@ -30,7 +30,7 @@ export interface User {
   emailVerified?: boolean;
   phoneVerified?: boolean;
   role: 'USER' | 'ADMIN';
-  status: 'ACTIVE' | 'LOCKED';
+  status: 'ACTIVE' | 'LOCKED' | 'DELETED';
   createdAt: string;
 }
 
@@ -39,41 +39,26 @@ export interface AuthResponse {
   user: User;
 }
 
-export type VerifyChannel = 'EMAIL' | 'SMS';
-
-/** Ket qua buoc 1 dang ky: ma da gui, cho nguoi dung nhap */
-/** Ai gui ma: 'local' = backend tu gui ma 6 so, 'firebase' = Firebase Authentication */
+/** Ai gui xac minh: 'local' = backend tu gui ma 6 so qua SMTP, 'firebase' = Firebase gui link xac minh */
 export type VerifyProvider = 'local' | 'firebase';
 
+/** Ket qua buoc 1 dang ky: da gui ma / link xac minh toi email, cho nguoi dung xac nhan */
 export interface VerificationInfo {
   verificationId: string;
-  channel: VerifyChannel;
+  channel: 'EMAIL';
   provider?: VerifyProvider;
-  /** email / SĐT da che bot (vd: ng****@gmail.com, 091****678) */
+  /** email da che bot (vd: ng****@gmail.com) */
   destination: string;
   expiresInSeconds: number;
   resendInSeconds: number;
-  /** Firebase + SMS: so dien thoai dang +84... de Firebase SDK gui ma */
-  target?: string;
-  /** Firebase + EMAIL: email nay da duoc xac minh tu truoc */
+  /** Firebase: email nay da duoc xac minh tu truoc */
   alreadyVerified?: boolean;
 }
 
-/** Web config cua du an Firebase (thong tin cong khai) */
-export interface FirebaseWebConfig {
-  apiKey: string;
-  authDomain: string;
-  projectId: string;
-  appId?: string;
-}
-
+/** Backend gui duoc email xac minh chua, bang cach nao */
 export interface VerificationChannels {
   email: boolean;
-  sms: boolean;
   emailProvider?: VerifyProvider | null;
-  smsProvider?: VerifyProvider | null;
-  /** Co khi SMS gui bang Firebase */
-  firebase?: FirebaseWebConfig | null;
   ttlMinutes: number;
   resendSeconds: number;
 }
@@ -86,7 +71,6 @@ export interface RegisterInput {
   email: string;
   phone: string;
   password: string;
-  channel: VerifyChannel;
 }
 
 /* ---------- Transport ---------- */
@@ -230,6 +214,19 @@ export interface Place {
   latitude: number;
   longitude: number;
   stationId?: number;
+}
+
+/** Dia chi that tren ban do OpenStreetMap (GET /geocode/...) */
+export interface AddressResult {
+  /** "20 Đường Thụy Khuê", "Phố Trích Sài" */
+  name: string;
+  /** "VIB · Phường Tây Hồ" */
+  detail: string;
+  latitude: number;
+  longitude: number;
+  /** exact: dung so nha · interpolated: uoc tinh giua 2 so nha · street: mot diem tren pho · place: dia diem */
+  precision: 'exact' | 'interpolated' | 'street' | 'place';
+  note?: string;
 }
 
 export interface LocationInput {

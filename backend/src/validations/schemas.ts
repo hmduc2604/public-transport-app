@@ -5,13 +5,13 @@ const STATUS_ACTIVE = ['ACTIVE', 'INACTIVE'] as const;
 
 export const schemas = {
   /* ---------- Auth ---------- */
-  /** Dang ky buoc 1: gui ma xac nhan qua EMAIL hoac SMS */
+  /** Dang ky buoc 1: gui ma / link xac minh toi email. 'channel' chi con EMAIL (giu cho client cu, bo trong cung duoc) */
   register: {
     fullName: { type: 'string', required: true, min: 2, max: 100, label: 'Họ tên' },
     email: { type: 'email', required: true, label: 'Email' },
     phone: { type: 'string', required: true, max: 20, pattern: /^[0-9+\-\s.()]{9,20}$/, label: 'Số điện thoại' },
     password: { type: 'string', required: true, min: 6, max: 100, label: 'Mật khẩu' },
-    channel: { type: 'enum', required: true, values: ['EMAIL', 'SMS'], label: 'Cách nhận mã' },
+    channel: { type: 'enum', values: ['EMAIL'], label: 'Cách nhận mã' },
   } as Schema,
 
   /** Dang ky buoc 2: nhap ma */
@@ -22,12 +22,6 @@ export const schemas = {
 
   resendCode: {
     verificationId: { type: 'string', required: true, max: 36, label: 'Phiên xác nhận' },
-  } as Schema,
-
-  /** Dang ky qua Firebase + SMS: ID token Firebase sau khi nhap dung ma */
-  firebaseSms: {
-    verificationId: { type: 'string', required: true, max: 36, label: 'Phiên xác nhận' },
-    idToken: { type: 'string', required: true, min: 20, max: 4096, label: 'Mã xác minh Firebase' },
   } as Schema,
 
   /** Dang nhap bang email hoac so dien thoai (giu field 'email' cho client cu) */

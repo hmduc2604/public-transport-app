@@ -7,25 +7,17 @@ import { validate } from '../utils/validators';
 import { schemas } from '../validations/schemas';
 
 export const authController = {
-  /** GET /auth/verification-channels: kenh nhan ma nao dang dung duoc */
+  /** GET /auth/verification-channels: backend gui duoc email xac minh khong (SMTP hay Firebase) */
   async channels(_req: Request, res: Response) {
     return ok(res, authService.verificationChannels());
   },
 
-  /** POST /auth/register: buoc 1 - gui ma xac nhan (chua tao tai khoan) */
+  /** POST /auth/register: buoc 1 - gui ma / link xac minh toi email (chua tao tai khoan) */
   async register(req: Request, res: Response) {
-    const data = validate<{ fullName: string; email: string; phone: string; password: string; channel: 'EMAIL' | 'SMS' }>(
-      req.body,
-      schemas.register,
-    );
+    const data = validate<{ fullName: string; email: string; phone: string; password: string }>(req.body, schemas.register);
     const result = await authService.startRegistration(data);
-    const where = data.channel === 'EMAIL' ? 'email' : 'số điện thoại';
-    const what = result.provider === 'firebase' && data.channel === 'EMAIL' ? 'email xác minh' : 'mã xác nhận';
-    const message =
-      result.provider === 'firebase' && data.channel === 'SMS'
-        ? 'Đã lưu thông tin, đang gửi mã SMS qua Firebase'
-        : `Đã gửi ${what} tới ${where} ${result.destination}`;
-    return ok(res, result, message);
+    const what = result.provider === 'firebase' ? 'email xác minh' : 'mã xác nhận';
+    return ok(res, result, `Đã gửi ${what} tới email ${result.destination}`);
   },
 
   /** POST /auth/register/firebase/email: hoi Firebase xem email da duoc xac minh chua (trang dang ky goi lai vai giay 1 lan) */
@@ -33,12 +25,6 @@ export const authController = {
     const { verificationId } = validate<{ verificationId: string }>(req.body, schemas.resendCode);
     const r = await authService.checkFirebaseEmail(verificationId);
     return r.verified ? created(res, r, 'Đăng ký thành công') : ok(res, r, 'Email chưa được xác minh');
-  },
-
-  /** POST /auth/register/firebase/sms: ID token Firebase sau khi nhap dung ma SMS -> tao tai khoan */
-  async firebaseSms(req: Request, res: Response) {
-    const { verificationId, idToken } = validate<{ verificationId: string; idToken: string }>(req.body, schemas.firebaseSms);
-    return created(res, await authService.completeFirebaseSms(verificationId, idToken), 'Đăng ký thành công');
   },
 
   /** POST /auth/register/verify: buoc 2 - nhap ma -> tao tai khoan */

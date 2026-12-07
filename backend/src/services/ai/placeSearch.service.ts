@@ -1,11 +1,10 @@
 /**
  * Tim dia diem theo ten cho Tro ly AI: "Hồ Gươm", "Lăng Bác", "ga Cát Linh", "Đại học Bách khoa"...
  *   1. Cac dia diem tham quan (kem ten goi quen thuoc) + 571 tram trong database - so khop khong dau
- *   2. Khong thay -> tra dia chi bang OpenStreetMap Nominatim (gioi han trong vung Ha Noi he thong ho tro)
+ *   2. Khong thay -> tim dia chi that tren OpenStreetMap, den muc so nha (services/geocoding.service.ts)
  * Moi ket qua co "ref" de truyen cho cong cu tim duong:  attraction:ID | station:ID | geo:lat,lng
  */
-import { env } from '../../config/env';
-import { ROUTING_CONFIG } from '../../config/routing.config';
+import { geocodingService } from '../geocoding.service';
 import { attractionRepository } from '../../repositories/attraction.repository';
 import { stationRepository } from '../../repositories/station.repository';
 import { toTransportMode } from '../../types/transport.types';
@@ -191,49 +190,23 @@ async function getCatalog() {
   return catalog;
 }
 
-/* -------- Nominatim (OpenStreetMap): toi da 1 request / giay, co cache -------- */
-const geoCache = new Map<string, PlaceCandidate[]>();
-let lastGeoAt = 0;
+/* -------- Dia chi that tren OpenStreetMap (so nha, noi suy so nha chua co) -------- */
+const PRECISION_SCORE = { exact: 0.7, interpolated: 0.66, street: 0.6, place: 0.6 } as const;
 
 async function geocode(query: string): Promise<PlaceCandidate[]> {
-  if (env.ai.geocoder === 'off') return [];
-  const key = fold(query);
-  const hit = geoCache.get(key);
-  if (hit) return hit;
-  const wait = lastGeoAt + 1100 - Date.now();
-  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  lastGeoAt = Date.now();
-  const a = ROUTING_CONFIG.serviceArea;
-  const url =
-    'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=4&countrycodes=vn&accept-language=vi&bounded=1' +
-    `&viewbox=${a.minLng},${a.maxLat},${a.maxLng},${a.minLat}&q=${encodeURIComponent(query)}`;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': 'HanoiGo/1.0 (do an tot nghiep - tro ly lap lo trinh)' }, signal: ctrl.signal });
-    if (!res.ok) return [];
-    const rows = (await res.json()) as any[];
-    const out: PlaceCandidate[] = rows.map((r) => {
-      const parts = String(r.display_name ?? '').split(',').map((s: string) => s.trim());
-      const lat = Number(r.lat);
-      const lng = Number(r.lon);
-      return {
-        ref: `geo:${lat.toFixed(6)},${lng.toFixed(6)}`,
-        name: r.name || parts[0] || query,
-        kind: 'ADDRESS' as const,
-        detail: parts.slice(1, 4).join(', '),
-        latitude: lat,
-        longitude: lng,
-        score: 0.6,
-      };
-    });
-    if (geoCache.size > 500) geoCache.clear();
-    geoCache.set(key, out);
-    return out;
+    const rows = await geocodingService.searchAddress(query, 4);
+    return rows.map((r) => ({
+      ref: `geo:${r.latitude.toFixed(6)},${r.longitude.toFixed(6)}`,
+      name: r.name,
+      kind: 'ADDRESS' as const,
+      detail: [r.detail, r.note].filter(Boolean).join(' — '),
+      latitude: r.latitude,
+      longitude: r.longitude,
+      score: PRECISION_SCORE[r.precision],
+    }));
   } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
+    return []; // mat mang: tro ly van dung duoc danh sach dia diem + tram
   }
 }
 

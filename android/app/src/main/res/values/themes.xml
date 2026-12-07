@@ -1,0 +1,8 @@
+<resources>
+    <!-- Theme cua cua so (truoc khi Compose ve). Giao dien chinh nam trong ui/theme/Theme.kt -->
+    <style name="Theme.HanoiGo" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

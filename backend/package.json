@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test:routing": "ts-node --transpile-only tests/routing.test.ts",
     "db:check": "ts-node --transpile-only scripts/check-db.ts",
-    "db:reset-passwords": "ts-node --transpile-only scripts/reset-passwords.ts"
+    "db:reset-passwords": "ts-node --transpile-only scripts/reset-passwords.ts",
+    "osm:addresses": "ts-node --transpile-only scripts/update-addresses.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

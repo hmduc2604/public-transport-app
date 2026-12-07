@@ -9,6 +9,7 @@ import paymentRoutes from './payment.routes';
 import adminRoutes from './admin.routes';
 import assistantRoutes from './assistant.routes';
 import itineraryRoutes from './itinerary.routes';
+import geocodeRoutes from './geocode.routes';
 
 const api = Router();
 
@@ -24,6 +25,7 @@ api.use(ticketRoutes);
 api.use(paymentRoutes);
 api.use(assistantRoutes);
 api.use(itineraryRoutes);
+api.use(geocodeRoutes);
 api.use('/admin', adminRoutes);
 
 export default api;

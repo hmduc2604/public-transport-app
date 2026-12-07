@@ -27,6 +27,7 @@ export const STATUS_LABEL: Record<string, string> = {
   FAILED: 'Thất bại',
   INACTIVE: 'Ngừng hoạt động',
   LOCKED: 'Đã khóa',
+  DELETED: 'Đã xóa',
   MAINTENANCE: 'Bảo trì',
   SCHEDULED: 'Theo lịch',
   RUNNING: 'Đang chạy',

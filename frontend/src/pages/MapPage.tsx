@@ -16,6 +16,7 @@ import { ErrorBox } from '../components/Feedback';
 import { transportApi } from '../services/transportApi';
 import { attractionApi } from '../services/attractionApi';
 import { routeApi } from '../services/routeApi';
+import { geocodeApi } from '../services/geocodeApi';
 import { ticketApi } from '../services/ticketApi';
 import { errorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -175,9 +176,22 @@ export default function MapPage() {
       input: { latitude: lat, longitude: lng, name: 'Điểm đã chọn' },
       place: { name: `Điểm đã chọn (${lat.toFixed(4)}, ${lng.toFixed(4)})`, latitude: lat, longitude: lng },
     };
-    if (picking === 'origin') setOrigin(v);
-    else setDestination(v);
+    const set = picking === 'origin' ? setOrigin : setDestination;
+    set(v);
     setPicking(null);
+    // Doi ten diem vua bam thanh dia chi that gan nhat (OpenStreetMap), vd "20 Đường Thụy Khuê"
+    geocodeApi
+      .reverse(lat, lng)
+      .then((r) => {
+        if (!r?.name) return;
+        const name = `Gần ${r.name}`;
+        set((cur) =>
+          cur && cur.place.latitude === lat && cur.place.longitude === lng
+            ? { input: { ...cur.input, name }, place: { ...cur.place, name } }
+            : cur,
+        );
+      })
+      .catch(() => undefined);
   };
 
   const swap = () => {

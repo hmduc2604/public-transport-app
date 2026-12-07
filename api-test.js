@@ -31,11 +31,20 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   r = await call('POST', '/auth/login', { identifier: '0901000001', password: '123456' });
   check('login bang so dien thoai', r.status === 200 && r.j.data.user.email === 'an@example.com', r.status);
   r = await call('GET', '/auth/verification-channels');
-  check('kenh nhan ma xac nhan', r.status === 200 && 'email' in r.j.data && 'sms' in r.j.data, JSON.stringify(r.j?.data));
+  check('kenh xac minh: chi con email', r.status === 200 && 'email' in r.j.data && !('sms' in r.j.data), JSON.stringify(r.j?.data));
   r = await call('POST', '/auth/register', { fullName: 'Test', email: 'an@example.com', phone: '0911222333', password: '123456', channel: 'EMAIL' });
   check('dang ky email trung -> 409', r.status === 409 && r.j.errorCode === 'EMAIL_EXISTS', r.j?.errorCode);
-  r = await call('POST', '/auth/register', { fullName: 'Test', email: 'moi@example.com', phone: '0901000002', password: '123456', channel: 'SMS' });
+  r = await call('POST', '/auth/register', { fullName: 'Test', email: 'moi@example.com', phone: '0901000002', password: '123456' });
   check('dang ky SDT trung -> 409', r.status === 409 && r.j.errorCode === 'PHONE_EXISTS', r.j?.errorCode);
+  r = await call('POST', '/auth/register', { fullName: 'Test', email: 'moi@example.com', phone: '0911222444', password: '123456', channel: 'SMS' });
+  check('dang ky qua SMS da bo -> 400', r.status === 400, r.j?.errorCode);
+  // Dia chi that (so nha OpenStreetMap trong RAM, khong goi dich vu ngoai)
+  r = await call('GET', '/geocode/stats');
+  check('so nha OSM da nap (> 20.000)', r.status === 200 && r.j.data.count > 20000, r.j?.data?.count);
+  r = await call('GET', '/geocode/suggest?q=' + encodeURIComponent('20 thuy khue'));
+  check('goi y 20 Thuy Khue: dung so nha, phuong Tay Ho', r.status === 200 && r.j.data[0]?.precision === 'exact' && /Thụy Khuê/.test(r.j.data[0].name) && /Tây Hồ/.test(r.j.data[0].detail), JSON.stringify(r.j?.data?.[0]));
+  r = await call('GET', '/geocode/search?q=' + encodeURIComponent('33 Trích Sài'));
+  { const a = r.j?.data?.[0]; check('33 Trich Sai: noi suy giua 2 so nha gan nhat', r.status === 200 && a?.precision === 'interpolated' && Math.abs(a.latitude - 21.0453) < 0.002 && Math.abs(a.longitude - 105.8159) < 0.002, JSON.stringify(a)); }
   r = await call('POST', '/auth/register/verify', { verificationId: 'khong-ton-tai', code: '123456' });
   check('xac nhan ma phien khong ton tai -> 404', r.status === 404, r.j?.errorCode);
   r = await call('GET', '/users/me', null, tok); check('users/me', r.status === 200, r.j?.data?.fullName);
@@ -172,6 +181,45 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   r = await call('PUT', '/admin/users/3', { status: 'ACTIVE' }, at);
   r = await call('GET', '/users/me', null, ct); check('mo khoa -> dung lai binh thuong', r.status === 200, r.status);
   r = await call('PUT', '/admin/users/4', { status: 'LOCKED' }, at); check('admin tu khoa minh -> 400', r.status === 400, r.j?.errorCode);
+  // ---- Quan tri vien xoa nguoi dung ----
+  r = await call('DELETE', '/admin/users/3', null, tok); check('user xoa nguoi dung -> 403', r.status === 403, r.j?.errorCode);
+  r = await call('DELETE', '/admin/users/4', null, at); check('admin tu xoa minh -> 400', r.status === 400 && r.j.errorCode === 'SELF_MODIFICATION', r.j?.errorCode);
+  r = await call('DELETE', '/admin/users/99999999', null, at); check('xoa nguoi dung khong ton tai -> 404', r.status === 404, r.j?.errorCode);
+  {
+    // 2 tai khoan thu do api-test.bat tao truoc (database/98_test_users.sql) va xoa sach sau (99_cleanup_test_data.sql)
+    const find = async (email) => (await call('GET', '/admin/users?search=' + encodeURIComponent(email), null, at)).j?.data?.items?.find((u) => u.email === email);
+    const u1 = await find('xoa-test-1@example.com'), u2 = await find('xoa-test-2@example.com');
+    if (!u1 || !u2) console.log('SKIP  xoa nguoi dung that: chua co tai khoan thu (chay bang api-test.bat de tu tao)');
+    else {
+      // Chua co don hang -> xoa han
+      const t1 = (await call('POST', '/auth/login', { email: u1.email, password: '123456' })).j?.data?.token;
+      r = await call('DELETE', `/admin/users/${u1.userId}`, null, at);
+      check('xoa tai khoan chua co don -> xoa han (REMOVED)', r.status === 200 && r.j.data.mode === 'REMOVED', r.j?.message);
+      r = await call('GET', '/users/me', null, t1); check('token cua tai khoan da xoa -> 401', r.status === 401 && r.j.errorCode === 'ACCOUNT_INACTIVE', r.j?.errorCode);
+      r = await call('DELETE', `/admin/users/${u1.userId}`, null, at); check('xoa lai -> 404', r.status === 404, r.j?.errorCode);
+      // Da mua ve -> an danh hoa: giu don da thanh toan (doanh thu), huy don dang cho + ve con han
+      const t2 = (await call('POST', '/auth/login', { email: u2.email, password: '123456' })).j?.data?.token;
+      r = await call('POST', '/orders', { items: [{ ticketTypeId: 1, quantity: 1 }] }, t2); const paidOrder = r.j?.data?.orderId;
+      r = await call('POST', '/payments/card', { orderId: paidOrder, cardKind: 'INTERNATIONAL', cardNumber: '4242424242424242', cardHolder: 'TAI KHOAN THU', expiry: '12/30', cvv: '123' }, t2);
+      r = await call('GET', `/tickets/${r.j?.data?.ticketIds?.[0]}/qr`, null, t2); const qr2 = r.j?.data?.payload;
+      r = await call('POST', '/orders', { items: [{ ticketTypeId: 1, quantity: 1 }] }, t2); const pendingOrder = r.j?.data?.orderId;
+      r = await call('GET', '/admin/users?search=' + encodeURIComponent(u2.email), null, at); const row = r.j?.data?.items?.[0];
+      check('danh sach: so don da TT / dang cho / ve con han', row?.paidOrders === 1 && row.pendingOrders === 1 && row.activeTickets === 1, JSON.stringify(row && [row.paidOrders, row.pendingOrders, row.activeTickets]));
+      const users0 = (await call('GET', '/admin/statistics', null, at)).j?.data?.overview?.totalUsers;
+      r = await call('DELETE', `/admin/users/${u2.userId}`, null, at); const d = r.j?.data;
+      check('xoa tai khoan da mua ve -> an danh hoa, huy 1 don cho + 1 ve', r.status === 200 && d.mode === 'ANONYMIZED' && d.keptOrders === 2 && d.cancelledOrders === 1 && d.cancelledTickets === 1, JSON.stringify(d));
+      r = await call('GET', '/users/me', null, t2); check('token cu bi chan ngay', r.status === 401 && r.j.errorCode === 'ACCOUNT_INACTIVE', r.j?.errorCode);
+      r = await call('POST', '/auth/login', { email: u2.email, password: '123456' }); check('email cu khong dang nhap duoc', r.status === 401, r.j?.errorCode);
+      r = await call('GET', '/admin/users?search=' + encodeURIComponent('Người dùng đã xóa'), null, at); check('danh sach mac dinh an tai khoan da xoa', r.j?.data?.total === 0, r.j?.data?.total);
+      r = await call('GET', '/admin/users?status=DELETED&pageSize=100', null, at); const gone = r.j?.data?.items?.find((u) => u.userId === u2.userId);
+      check('loc "Da xoa": ho ten, email, SDT da bi xoa', gone?.status === 'DELETED' && gone.fullName === 'Người dùng đã xóa' && gone.email.endsWith('@hanoigo.invalid') && !gone.phone, `${gone?.fullName} ${gone?.email}`);
+      r = await call('GET', '/admin/statistics', null, at); check('thong ke: bot 1 nguoi dung', r.j?.data?.overview?.totalUsers === users0 - 1, `${users0} -> ${r.j?.data?.overview?.totalUsers}`);
+      r = await call('GET', `/admin/orders/${paidOrder}`, null, at); check('don da thanh toan van giu (doi soat doanh thu)', r.j?.data?.status === 'PAID', r.j?.data?.status);
+      r = await call('GET', `/admin/orders/${pendingOrder}`, null, at); check('don dang cho -> CANCELLED', r.j?.data?.status === 'CANCELLED', r.j?.data?.status);
+      r = await call('POST', '/admin/tickets/verify', { qrData: qr2 }, at); check('ve cua tai khoan da xoa -> soat ve khong hop le', !!qr2 && r.j?.data?.valid === false, r.j?.data?.reason);
+      r = await call('PUT', `/admin/users/${u2.userId}`, { status: 'ACTIVE' }, at); check('khong mo khoa lai tai khoan da xoa -> 404', r.status === 404, r.j?.errorCode);
+    }
+  }
   r = await call('POST', '/admin/routing/rebuild', null, at); check('rebuild graph', r.status === 200, JSON.stringify(r.j?.data));
   // Ho Tay: diem den o bo ho (duong Thanh Nien), khong phai giua long ho -> khong phai di bo vong ho ~8 km
   r = await call('POST', '/routing/search', { origin: { attractionId: 7 }, destination: { attractionId: 15 }, preference: 'FASTEST', departureTime: '16:00' });
@@ -275,8 +323,17 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
     check('lich trinh: Lang Bac buoi chieu -> AFTER_CLOSE, toi uu dua Lang len dau, diem tang',
       r.status === 200 && r.j.data.original.issues.some((i) => i.code === 'AFTER_CLOSE') && opt && r.j.data.stops[opt.order[0]].attractionId === 8 && opt.score > r.j.data.original.score,
       `${r.j?.data?.original?.score} -> ${opt?.score} (${r.j?.data?.optimizer?.method})`);
+    check('lich trinh: diem tang = diem de xuat - diem lich trinh hien tai',
+      r.status === 200 && opt && r.j.data.improvement?.scoreGain === opt.score - r.j.data.original.score,
+      `+${r.j?.data?.improvement?.scoreGain} (${r.j?.data?.original?.score} -> ${opt?.score})`);
     r = await call('POST', '/itinerary/check', { stops: [] });
     check('lich trinh: khong co diem -> 400', r.status === 400);
+    // App Android gui diem toa do kem ten: "geo:lat,lng|Ten" -> giu ten (khong thanh "diem thu 2")
+    r = await call('POST', '/itinerary/check', { date: '2026-12-02', startTime: '08:00', explain: false, optimize: false,
+      start: 'geo:21.028700,105.852200|Khách sạn Hồ Gươm', stops: [{ place: 'attraction:15' }, { place: 'geo:21.036800,105.834600|Nhà bạn Lan' }] });
+    check('lich trinh: diem toa do kem ten (app Android) -> giu ten diem',
+      r.status === 200 && r.j.data.start?.name === 'Khách sạn Hồ Gươm' && r.j.data.stops[1]?.name === 'Nhà bạn Lan' && r.j.data.stops[1].ref === 'geo:21.036800,105.834600',
+      `${r.j?.data?.start?.name} / ${r.j?.data?.stops?.[1]?.name}`);
   }
 
   /* ---------------- RAG: kho tri thuc ---------------- */
