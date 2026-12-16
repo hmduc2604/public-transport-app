@@ -253,6 +253,8 @@ export interface RouteStep {
   fare: number;
   coveredByPass?: boolean;
   nextDepartures?: string[];
+  /** Theo lich chay, tuyen da het chuyen sau gio toi tram len */
+  serviceEnded?: boolean;
   path: [number, number][];
   instruction: string;
 }

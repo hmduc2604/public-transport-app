@@ -58,6 +58,8 @@ export interface RouteStep {
   coveredByPass?: boolean;
   /** cac gio xe sap toi tai tram len (HH:mm) */
   nextDepartures?: string[];
+  /** true neu theo lich chay, tuyen da het chuyen sau gio nguoi dung toi tram len (chi xet chieu co lich) */
+  serviceEnded?: boolean;
   /** toa do de frontend ve polyline: [lat, lng][] */
   path: [number, number][];
   instruction: string;

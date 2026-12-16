@@ -170,4 +170,31 @@ test(`nextDepartures: tuyen ${FIRST_BUS_ROUTE.routeCode} sau 08:00`, () => {
   }
 });
 
+test(`Het chuyen: tuyen ${FIRST_BUS_ROUTE.routeCode} luc 23:30 -> serviceEnded, phuong an con chuyen xep truoc`, () => {
+  const first = net.stations.get(FIRST_BUS_ROUTE.firstStationId)!;
+  const line = [...net.lines.values()].find((l) => l.routeId === FIRST_BUS_ROUTE.routeId)!;
+  const destId = [...line.stopOrder.entries()].find(([, o]) => o === 6)![0];
+  const dest = net.stations.get(destId)!;
+  const query = {
+    origin: { name: first.stationName, latitude: first.latitude, longitude: first.longitude, stationId: first.stationId },
+    destination: { name: dest.stationName, latitude: dest.latitude, longitude: dest.longitude, stationId: dest.stationId },
+    preference: 'FEWEST_TRANSFERS' as RoutePreference,
+  };
+  const late = planRoutes(net, { ...query, departureMinutes: 23 * 60 + 30 });
+  const all = late.candidates.flatMap((r) => r.steps);
+  // Moi chang di dung chieu lich chay ma khong con chuyen nao -> phai duoc danh dau
+  for (const s of all) if (s.nextDepartures && s.nextDepartures.length === 0 && s.routeId) assert.equal(s.serviceEnded, true);
+  const isEnded = (r: { steps: { serviceEnded?: boolean }[] }) => r.steps.some((s) => s.serviceEnded);
+  if (late.routes.some((r) => !isEnded(r))) assert.ok(!isEnded(late.routes[0]), 'phuong an dau tien khong duoc la phuong an het chuyen');
+  // Tuyen co lich chay: sau gio xe cuoi cua tuyen thi ca hai chieu deu bi danh dau
+  const back = planRoutes(net, { ...query, origin: query.destination, destination: query.origin, departureMinutes: 23 * 60 + 30 });
+  for (const s of [...all, ...back.candidates.flatMap((r) => r.steps)]) {
+    if (s.routeId === FIRST_BUS_ROUTE.routeId) assert.equal(s.serviceEnded, true, `${s.routeCode} ${s.from.name} -> ${s.to.name}`);
+  }
+  // Ban ngay: khong chang nao bi danh dau het chuyen
+  const day = planRoutes(net, { ...query, departureMinutes: departure });
+  assert.ok(day.candidates.every((r) => !isEnded(r)));
+  console.log(`     23:30: ${late.candidates.filter(isEnded).length}/${late.candidates.length} ung vien co chang het chuyen; phuong an 1: ${late.routes[0].summary}`);
+});
+
 console.log(`\n${passed} tests passed\n`);

@@ -31,7 +31,8 @@ router.get('/attractions/categories', h(c.categories));
 router.get('/attractions/recommend', h(c.recommend));
 router.get('/attractions/suggestions', optionalAuth, suggestLimit, h(c.suggestions));
 router.get('/attractions/nearby', h(c.nearby));
-router.get('/attractions/:id', optionalAuth, h(c.detail));
+// Chi tiet dia diem chi danh cho thanh vien (giong trang web va app Android); danh sach, goi y van mo cho khach
+router.get('/attractions/:id', authenticate, h(c.detail));
 router.get('/attractions/:id/nearby-stations', h(c.nearbyStations));
 router.post('/attractions/:id/ask', authenticate, askLimit, h(c.ask));
 

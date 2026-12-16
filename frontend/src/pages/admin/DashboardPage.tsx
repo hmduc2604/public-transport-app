@@ -37,7 +37,7 @@ export default function DashboardPage() {
   const maxRev = Math.max(1, ...series.map((s) => s.revenue));
 
   const tiles = [
-    { label: 'Doanh thu kỳ này', value: formatMoney(o.periodRevenue), sub: `Tổng: ${formatMoney(o.totalRevenue)}` },
+    { label: 'Doanh thu thực tế', value: formatMoney(o.periodRevenue), sub: `${days} ngày gần nhất · tổng ${formatMoney(o.totalRevenue)}` },
     { label: 'Vé đã bán', value: o.ticketsSold, sub: `${o.activeTickets} vé đang hiệu lực` },
     { label: 'Đơn hàng', value: o.totalOrders, sub: `${o.paidOrders} đã thanh toán · ${o.pendingOrders} chờ` },
     { label: 'Người dùng', value: o.totalUsers, sub: `+${o.newUsers} trong kỳ` },
@@ -76,7 +76,11 @@ export default function DashboardPage() {
       </div>
 
       <div className="card">
-        <h3>Doanh thu theo ngày</h3>
+        <h3>Doanh thu thực tế theo ngày</h3>
+        <p className="muted small">
+          Chỉ tính các giao dịch thanh toán thành công của khách hàng, theo số tiền khách đã trả; không tính đơn hàng mẫu
+          có sẵn trong dữ liệu khởi tạo.
+        </p>
         <div className="bars" role="img" aria-label="Biểu đồ doanh thu theo ngày">
           {series.map((s) => (
             <div key={s.date} className="bar-col" title={`${s.date}: ${formatMoney(s.revenue)}`}>

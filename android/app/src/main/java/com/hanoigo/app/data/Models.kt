@@ -282,6 +282,8 @@ data class RouteStep(
     val fare: Double = 0.0,
     val coveredByPass: Boolean = false,
     val nextDepartures: List<String> = emptyList(),
+    /** Theo lich chay, tuyen da het chuyen sau gio toi tram len */
+    val serviceEnded: Boolean = false,
     val path: List<List<Double>> = emptyList(),
     val instruction: String = "",
 )

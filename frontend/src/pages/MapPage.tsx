@@ -4,6 +4,10 @@
  *   Chon diem di (A) + diem den (B)  ->  chon tieu chi  ->  POST /routing/search
  *   ->  hien Top 3 phuong an  ->  chon 1 phuong an  ->  ve tren ban do + chi tiet tung buoc
  *   ->  Luu lich su / Mua ve
+ *
+ * Phan quyen: khach (chua dang nhap) xem duoc ban do mang luoi, tram, tuyen va tim dia chi;
+ * TIM LO TRINH bat buoc dang nhap (API /routing/search dung authenticate) -> bam "Tim duong"
+ * khi chua dang nhap thi hien loi moi dang nhap, dang nhap xong quay lai dung cac diem da chon.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -58,6 +62,8 @@ export default function MapPage() {
   const [error, setError] = useState<string | null>(null);
   const [focus, setFocus] = useState<[number, number] | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  // Khach bam "Tim duong" -> hien loi moi dang nhap thay vi goi API
+  const [needLogin, setNeedLogin] = useState(false);
   // Xem lo trinh: mac dinh an tram / dia diem khac cho de nhin; buoc dang re chuot / dang chon
   const [showNetwork, setShowNetwork] = useState(false);
   const [hoverStep, setHoverStep] = useState<number | null>(null);
@@ -140,6 +146,13 @@ export default function MapPage() {
   const search = useCallback(
     async (pref: RoutePreference = preference) => {
       if (!origin || !destination) return setError('Hãy chọn điểm đi và điểm đến');
+      if (!user) {
+        setResult(null);
+        setError(null);
+        setNeedLogin(true);
+        return;
+      }
+      setNeedLogin(false);
       setSearching(true);
       setError(null);
       setSavedMsg(null);
@@ -154,8 +167,29 @@ export default function MapPage() {
         setSearching(false);
       }
     },
-    [origin, destination, preference, departure],
+    [origin, destination, preference, departure, user],
   );
+
+  // Dang nhap / dang ky xong quay lai trang nay voi dung diem di, diem den, tieu chi, gio da chon va tim ngay
+  const returnTo = useMemo(() => {
+    const q = new URLSearchParams();
+    const put = (key: 'from' | 'to', p: PickedLocation | null) => {
+      if (!p) return;
+      const i = p.input as { stationId?: number; attractionId?: number };
+      if (i.stationId) q.set(key, `station:${i.stationId}`);
+      else if (i.attractionId) q.set(key, `attraction:${i.attractionId}`);
+      else {
+        q.set(key, `geo:${p.place.latitude.toFixed(6)},${p.place.longitude.toFixed(6)}`);
+        q.set(`${key}Name`, p.place.name);
+      }
+    };
+    put('from', origin);
+    put('to', destination);
+    q.set('pref', preference);
+    q.set('time', departure);
+    if (origin && destination) q.set('auto', '1');
+    return `/map?${q.toString()}`;
+  }, [origin, destination, preference, departure]);
 
   // Mo tu Tro ly AI (auto=1): du diem di + diem den thi tim ngay 1 lan
   useEffect(() => {
@@ -294,6 +328,23 @@ export default function MapPage() {
             </button>
           </div>
           {error && <ErrorBox message={error} />}
+          {needLogin && !user && (
+            <div className="card" role="alert" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+              <strong>Đăng nhập để tìm lộ trình</strong>
+              <p className="muted small" style={{ margin: '0.35rem 0 0.75rem' }}>
+                Tìm lộ trình đa phương thức dành cho thành viên HanoiGo: hệ thống tính cả vé tháng còn hạn của bạn và cho
+                phép lưu chuyến đi. Khi chưa đăng nhập, bạn vẫn xem được bản đồ mạng lưới, trạm, tuyến và tìm địa chỉ.
+              </p>
+              <div className="row gap">
+                <Link to="/login" state={{ from: returnTo }} className="btn btn-primary">
+                  Đăng nhập
+                </Link>
+                <Link to="/register" state={{ from: returnTo }} className="btn btn-ghost">
+                  Đăng ký tài khoản mới
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
 
         {result && (

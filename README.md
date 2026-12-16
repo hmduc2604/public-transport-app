@@ -164,11 +164,11 @@ API mới: `POST /payments/:id/otp { otp }`, `POST /payments/:id/cancel`, `POST 
   - Kỹ thuật dùng: role prompting, chèn ngữ cảnh động (giờ Hà Nội, mặt trời mọc/lặn, vị trí), grounding bắt buộc trích nguồn, quy tắc chống bịa số liệu.
   - Few-shot mô tả hành vi: khi nào gọi công cụ nào, cách trích nguồn, cách từ chối câu hỏi ngoài phạm vi.
   - Ép đầu ra có cấu trúc bằng function calling (`answer`, `record_itinerary`, `write_review`).
-- **Quản trị → Kho tri thức AI** (`/admin/knowledge`):
-  - Xem số đoạn theo nguồn và số đoạn đã có vector.
-  - **Thử truy xuất**: thấy điểm cosine, BM25, RRF của từng đoạn.
-  - **Lập lại chỉ mục**.
-  - Dùng để demo cách RAG hoạt động khi bảo vệ.
+- **API quản trị kho tri thức** (`/admin/knowledge`, chỉ admin, không có trang giao diện):
+  - Thống kê số đoạn theo nguồn và số đoạn đã có vector.
+  - Thử truy xuất (`/admin/knowledge/search`): điểm cosine, BM25, RRF của từng đoạn.
+  - Lập lại chỉ mục (`POST /admin/knowledge/reindex`); bình thường kho tự đồng bộ khi dữ liệu nguồn thay đổi.
+  - Được `api-test.js` và `perf-test.js` dùng để kiểm thử, đo thời gian truy xuất.
 
 ## Kiểm tra và tối ưu lịch trình (AI + thuật toán)
 
@@ -209,7 +209,7 @@ API: `POST /itinerary/parse { text }`, `POST /itinerary/check { date?, startTime
 4. Hệ thống trả **Top 3** phương án, gắn nhãn Nhanh nhất / Rẻ nhất / Ít đi bộ / Ít chuyển tuyến; đổi tab tiêu chí để so sánh.
 5. Chọn 1 phương án → bản đồ vẽ tuyến (mỗi phương tiện 1 màu, đi bộ nét đứt) + chi tiết từng bước + giờ chuyến kế tiếp.
 6. **Mua vé cho lộ trình** → vé lượt được chọn sẵn → **Thanh toán** bằng thẻ (thẻ thử nghiệm `4242 4242 4242 4242`) hoặc **chuyển khoản QR** → **QR e-ticket**.
-7. Đăng nhập `admin@example.com` → Dashboard thống kê → Vé & Soát vé: dán nội dung QR → vé lượt chuyển **Đã dùng**.
+7. Đăng nhập `admin@example.com` → Dashboard thống kê (doanh thu thực tế, không tính đơn hàng mẫu của dữ liệu khởi tạo) → Vé & Soát vé: dán nội dung QR → vé lượt chuyển **Đã dùng**.
 8. Admin thêm trạm/tuyến mới → graph tìm đường tự xây lại → tìm đường thấy tuyến mới.
 9. **Trợ lý AI** (menu Trợ lý AI): gõ "Lên lịch nửa ngày: Văn Miếu → Hoàng thành Thăng Long → Hồ Tây ngắm hoàng hôn" → trợ lý trả lịch trình có giờ đến / giờ rời từng nơi, mỗi chặng 1 thẻ lộ trình → bấm **Xem trên bản đồ**. Hỏi tiếp "đi chậm thôi, ít đi bộ" để trợ lý tìm lại theo tiêu chí khác.
 10. Trang chủ → **Gợi ý cho bạn**: gõ sở thích ("kiến trúc Pháp, chụp ảnh buổi tối") → 4 địa điểm hợp nhất kèm lý do; đăng nhập `an@example.com` thì có thêm dòng "Dành cho bạn, dựa trên: …" (lịch sử đã xem / đã tìm đường).
@@ -224,7 +224,6 @@ API: `POST /itinerary/parse { text }`, `POST /itinerary/check { date?, startTime
     - Thẻ `4000 0000 0000 0077` → màn "ngân hàng đang xử lý" tự chuyển thành công sau ~15 giây.
     - Chuyển khoản QR → **Mô phỏng ngân hàng**: "Chuyển thiếu tiền" rồi "Ngân hàng báo trùng 2 lần" → vé phát hành đúng 1 lần.
 15. **Trợ lý AI**: hỏi "Chuyển khoản mà mã QR hết hạn thì sao?" → câu trả lời có số nguồn `[1]`, `[2]` và danh sách **Nguồn tham khảo** (RAG).
-    - Admin → **Kho tri thức AI** → thử truy xuất cùng câu hỏi để xem điểm cosine / BM25 / RRF.
 
 ## Nguồn dữ liệu vị trí trạm
 

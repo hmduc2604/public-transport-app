@@ -34,7 +34,6 @@ import UsersPage from './pages/admin/UsersPage';
 import OrdersPage from './pages/admin/OrdersPage';
 import TicketsAdminPage from './pages/admin/TicketsAdminPage';
 import PaymentsAdminPage from './pages/admin/PaymentsAdminPage';
-import KnowledgePage from './pages/admin/KnowledgePage';
 import {
   AttractionsAdminPage,
   FareRulesPage,
@@ -69,12 +68,13 @@ const assistantGate = (el: ReactElement) => (
     {el}
   </LoginRequired>
 );
-const mapGate = (el: ReactElement) => (
+/** Kiem tra lich trinh: moi chang la 1 lan tim lo trinh that -> chi danh cho thanh vien (giong tim duong) */
+const itineraryGate = (el: ReactElement) => (
   <LoginRequired
-    icon="🧭"
-    title="Đăng nhập để dùng bản đồ và chỉ đường"
-    message="Tính năng tìm lộ trình chỉ dành cho thành viên HanoiGo. Đăng nhập hoặc tạo tài khoản miễn phí để bắt đầu."
-    perks={['Tìm đường bằng xe buýt, Metro, xe đạp, xe điện theo đường phố thật', 'Chọn tiêu chí: nhanh nhất, rẻ nhất, ít đi bộ, ít chuyển tuyến', 'Lưu lịch sử chuyến đi và mua vé ngay trên lộ trình']}
+    icon="🗓️"
+    title="Đăng nhập để kiểm tra lịch trình"
+    message="Kiểm tra và tối ưu lịch trình tham quan chỉ dành cho thành viên HanoiGo vì mỗi chặng đều được tìm lộ trình thật. Đăng nhập hoặc tạo tài khoản miễn phí để bắt đầu."
+    perks={['Phát hiện điểm đóng cửa, ngày nghỉ, trễ giờ hẹn, lỡ hoàng hôn', 'Chấm điểm 0–100 và đề xuất thứ tự tham quan tốt hơn', 'Tính cả vé tháng còn hạn khi ước tính chi phí đi lại']}
   >
     {el}
   </LoginRequired>
@@ -88,7 +88,7 @@ export default function App() {
         <Route path="/home" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
         <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
-        <Route path="/map" element={mapGate(<MapPage />)} />
+        <Route path="/map" element={<MapPage />} />
         <Route path="/assistant" element={assistantGate(<AssistantPage />)} />
         <Route path="/search" element={<Navigate to="/map" replace />} />
         <Route path="/attractions/:id" element={attractionGate(<AttractionDetailPage />)} />
@@ -102,7 +102,7 @@ export default function App() {
         <Route path="/history" element={auth(<HistoryPage />)} />
         <Route path="/profile" element={auth(<ProfilePage />)} />
         <Route path="/about" element={<AboutPage />} />
-        <Route path="/itinerary" element={<ItineraryPage />} />
+        <Route path="/itinerary" element={itineraryGate(<ItineraryPage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 
@@ -128,7 +128,6 @@ export default function App() {
         <Route path="orders" element={<OrdersPage />} />
         <Route path="tickets" element={<TicketsAdminPage />} />
         <Route path="payments" element={<PaymentsAdminPage />} />
-        <Route path="knowledge" element={<KnowledgePage />} />
       </Route>
     </Routes>
   );

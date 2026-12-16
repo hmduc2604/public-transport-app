@@ -26,6 +26,9 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   let r = await call('POST', '/auth/login', { email: 'an@example.com', password: '123456' });
   check('login user', r.status === 200 && r.j.data.token, r.status);
   const tok = r.j?.data?.token;
+  // Token rieng de xem chi tiet / tim duong / kiem tra lich trinh (cac API nay BAT BUOC dang nhap)
+  // -> dung tai khoan quan tri de khong lam lech lich su quan tam (goi y ca nhan hoa) cua an@
+  const vt = (await call('POST', '/auth/login', { email: 'admin@example.com', password: '123456' })).j?.data?.token;
   r = await call('POST', '/auth/login', { email: 'an@example.com', password: 'sai' });
   check('login sai mat khau -> 401', r.status === 401, r.j?.errorCode);
   r = await call('POST', '/auth/login', { identifier: '0901000001', password: '123456' });
@@ -54,7 +57,8 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   r = await call('GET', '/routes/1'); check('route detail (tuyen 23: 34 diem dung)', r.status === 200 && r.j.data.stations.length === 34, r.j?.data?.stations?.length);
   r = await call('GET', '/routes/1/trips?upcoming=true'); check('route trips', r.status === 200, `trips=${r.j?.data?.length}`);
   r = await call('GET', '/attractions?category=' + encodeURIComponent('Bảo tàng')); check('attractions filter (10 bao tang)', r.j?.data?.length === 10, r.j?.data?.length);
-  r = await call('GET', '/attractions/11'); check('attraction detail', r.status === 200 && Array.isArray(r.j.data.highlights), r.j?.data?.name);
+  r = await call('GET', '/attractions/11'); check('chi tiet dia diem can dang nhap -> 401', r.status === 401, r.j?.errorCode);
+  r = await call('GET', '/attractions/11', null, vt); check('attraction detail', r.status === 200 && Array.isArray(r.j.data.highlights), r.j?.data?.name);
   { // Trang chi tiet: thong tin nhanh, moc lich su, tuyen dung tai tram gan, dia diem lan can
     const d = r.j?.data;
     check('chi tiet: thong tin nhanh + moc lich su', d?.facts?.length >= 3 && d.facts.every((f) => f.label && f.value) && d?.timeline?.length >= 2 && d.timeline.every((t) => t.year && t.event), `facts=${d?.facts?.length} timeline=${d?.timeline?.length}`);
@@ -66,7 +70,7 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
     r = await call('GET', '/attractions');
     const thin = [];
     for (const it of r.j?.data ?? []) {
-      const x = (await call('GET', `/attractions/${it.attractionId}`)).j?.data;
+      const x = (await call('GET', `/attractions/${it.attractionId}`, null, vt)).j?.data;
       const okImages = x?.images?.length >= (FEW_PHOTOS[it.name] ?? 5) || (x?.images?.length === 0 && NO_FREE_PHOTOS.includes(it.name));
       if (!(x?.imageUrl && x?.facts?.length >= 4 && x?.timeline?.length >= 2 && okImages && x?.nearbyStations?.length > 0)) thin.push(`${it.name} hero=${x?.imageUrl ? 1 : 0} f=${x?.facts?.length} t=${x?.timeline?.length} i=${x?.images?.length} st=${x?.nearbyStations?.length}`);
     }
@@ -78,16 +82,34 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
     check('routing ' + pref, r.status === 200 && r.j.data.routes.length > 0, r.j?.data?.routes?.map((x) => `${x.summary} ${x.totalDuration}' ${x.totalFare}d`).join(' | '));
   }
   r = await call('POST', '/routing/search', { origin: { latitude: 21.0285, longitude: 105.8542 }, destination: { stationId: 457 }, preference: 'FASTEST' });
+  check('tim duong can dang nhap -> 401', r.status === 401, r.j?.errorCode);
+  r = await call('POST', '/routing/search', { origin: { latitude: 21.0285, longitude: 105.8542 }, destination: { stationId: 457 }, preference: 'FASTEST' }, vt);
   check('routing toa do -> Ga Metro Lang', r.status === 200, r.j?.data?.routes?.[0]?.summary);
   // Metro ve theo duong ray that (OpenStreetMap), khong noi thang giua cac ga
   {
     const st = (await call('GET', '/stations')).j?.data ?? [];
     const sid = (code) => st.find((s) => s.stationCode === code)?.stationId;
     for (const [from, to] of [['METRO2A-01', 'METRO2A-09'], ['METRO3-01', 'METRO3-08']]) {
-      r = await call('POST', '/routing/search', { origin: { stationId: sid(from) }, destination: { stationId: sid(to) }, preference: 'FASTEST', departureTime: '09:00' });
+      r = await call('POST', '/routing/search', { origin: { stationId: sid(from) }, destination: { stationId: sid(to) }, preference: 'FASTEST', departureTime: '09:00' }, vt);
       const m = r.j?.data?.routes?.flatMap((x) => x.steps).find((s) => s.mode === 'METRO');
       check(`metro ${from} -> ${to} ve theo duong ray (nhieu diem hon so ga)`, r.status === 200 && !!m && m.path.length > (m.stops?.length ?? 0) * 5,
         m ? `${m.routeCode}: ${m.stops?.length} ga, ${m.path.length} diem ve` : r.j?.message);
+      if (from === 'METRO2A-01') {
+        const day = r.j?.data?.routes ?? [];
+        check('tim duong 09:00: khong chang nao bi danh dau het chuyen', r.status === 200 && day.every((x) => x.steps.every((s) => !s.serviceEnded)));
+      }
+    }
+    // Khoi hanh muon (Metro 2A chuyen cuoi 22:30): chang het chuyen duoc danh dau va xep sau phuong an con chuyen
+    r = await call('POST', '/routing/search', { origin: { stationId: sid('METRO2A-01') }, destination: { stationId: sid('METRO2A-09') }, preference: 'FASTEST', departureTime: '23:15' }, vt);
+    {
+      const rs = r.j?.data?.routes ?? [];
+      const ended = (x) => x.steps.some((s) => s.serviceEnded);
+      const steps = rs.flatMap((x) => x.steps);
+      const consistent = steps.every((s) => !(s.routeId && Array.isArray(s.nextDepartures) && s.nextDepartures.length === 0) || s.serviceEnded);
+      const metroFlagged = steps.filter((s) => s.mode === 'METRO').every((s) => s.serviceEnded);
+      const order = !rs.some((x) => !ended(x)) || !ended(rs[0]);
+      check('tim duong 23:15 (sau chuyen cuoi): chang het chuyen duoc danh dau, phuong an con chuyen xep truoc', r.status === 200 && rs.length > 0 && consistent && metroFlagged && order,
+        rs.map((x) => `${x.summary}${ended(x) ? ' [het chuyen]' : ''}`).join(' | '));
     }
   }
   r = await call('GET', '/ticket-types'); check('ticket-types', r.j?.data?.length === 6);
@@ -156,11 +178,11 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   r = await call('GET', '/admin/attractions/18', null, at); const tl0 = r.j?.data?.timeline ?? null;
   const tlCount0 = String(tl0 ?? '').split('\n').filter((l) => l.includes('|')).length;
   r = await call('PUT', '/admin/attractions/18', { timeline: '2017 | Phố sách khai trương\n2024 | Mốc thử nghiệm ' + SUF }, at);
-  r = await call('GET', '/attractions/18'); check('admin sua moc lich su -> trang chi tiet cap nhat', r.j?.data?.timeline?.length === 2 && r.j.data.timeline[0].year === '2017', JSON.stringify(r.j?.data?.timeline?.[1]));
+  r = await call('GET', '/attractions/18', null, at); check('admin sua moc lich su -> trang chi tiet cap nhat', r.j?.data?.timeline?.length === 2 && r.j.data.timeline[0].year === '2017', JSON.stringify(r.j?.data?.timeline?.[1]));
   r = await call('PUT', '/admin/attractions/18', { facts: 'Nhãn | ' + 'x'.repeat(4000) }, at); check('thong tin nhanh qua 4000 ky tu -> 400', r.status === 400 && r.j.errorCode === 'VALIDATION_ERROR', r.j?.errorCode);
-  r = await call('PUT', '/admin/attractions/18', { timeline: null }, at); r = await call('GET', '/attractions/18');
+  r = await call('PUT', '/admin/attractions/18', { timeline: null }, at); r = await call('GET', '/attractions/18', null, at);
   check('xoa moc lich su -> mang rong, trang van hien', r.status === 200 && Array.isArray(r.j.data.timeline) && r.j.data.timeline.length === 0 && r.j.data.facts.length >= 4, r.j?.data?.name);
-  r = await call('PUT', '/admin/attractions/18', { timeline: tl0 }, at); r = await call('GET', '/attractions/18'); check('tra lai moc lich su cu', r.status === 200 && tlCount0 >= 2 && r.j.data.timeline.length === tlCount0, `${r.j?.data?.timeline?.length}/${tlCount0}`);
+  r = await call('PUT', '/admin/attractions/18', { timeline: tl0 }, at); r = await call('GET', '/attractions/18', null, at); check('tra lai moc lich su cu', r.status === 200 && tlCount0 >= 2 && r.j.data.timeline.length === tlCount0, `${r.j?.data?.timeline?.length}/${tlCount0}`);
   r = await call('GET', '/admin/trips?routeId=1', null, at); const busyTrip = r.j?.data?.[0];
   r = await call('DELETE', `/admin/vehicles/${busyTrip?.vehicleId}`, null, at); check('xoa xe dang co chuyen -> 409', r.status === 409, r.j?.errorCode);
   r = await call('POST', '/admin/trips', { routeId: 1, vehicleId: busyTrip?.vehicleId, tripCode: 'BUSTEST' + SUF + '-X', departureTime: busyTrip?.departureTime, arrivalTime: busyTrip?.arrivalTime }, at);
@@ -172,8 +194,8 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   r = await call('GET', '/attractions?sort=constructor'); check('sort la -> mac dinh, khong loi 500', r.status === 200, r.status);
   r = await call('GET', '/stations/99999999999'); check('id qua lon -> 400', r.status === 400, r.j?.errorCode);
   r = await call('PUT', '/users/me', { fullName: '' }, tok); check('ho ten rong -> 400 (khong loi 500)', r.status === 400, r.j?.errorCode);
-  r = await call('POST', '/routing/search', { origin: { latitude: 10.77, longitude: 106.70 }, destination: { attractionId: 1 } }); check('diem ngoai Ha Noi -> 400', r.status === 400 && r.j.errorCode === 'OUT_OF_SERVICE_AREA', r.j?.message);
-  r = await call('POST', '/routing/search', { origin: { attractionId: 2 }, destination: { attractionId: 1 }, departureTime: '25:99' }); check('gio khoi hanh sai -> 400', r.status === 400 && r.j.errorCode === 'INVALID_TIME', r.j?.errorCode);
+  r = await call('POST', '/routing/search', { origin: { latitude: 10.77, longitude: 106.70 }, destination: { attractionId: 1 } }, vt); check('diem ngoai Ha Noi -> 400', r.status === 400 && r.j.errorCode === 'OUT_OF_SERVICE_AREA', r.j?.message);
+  r = await call('POST', '/routing/search', { origin: { attractionId: 2 }, destination: { attractionId: 1 }, departureTime: '25:99' }, vt); check('gio khoi hanh sai -> 400', r.status === 400 && r.j.errorCode === 'INVALID_TIME', r.j?.errorCode);
   r = await call('POST', '/admin/tickets/verify', { qrData: 'PTA|TK-X|ÀÀÀÀ' }, at); check('QR chu ky ky tu la -> khong hop le (khong loi 500)', r.status === 200 && r.j.data.valid === false, r.status);
   r = await call('POST', '/auth/login', { email: 'cuong@example.com', password: '123456' }); const ct = r.j?.data?.token;
   r = await call('PUT', '/admin/users/3', { status: 'LOCKED' }, at);
@@ -222,7 +244,7 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   }
   r = await call('POST', '/admin/routing/rebuild', null, at); check('rebuild graph', r.status === 200, JSON.stringify(r.j?.data));
   // Ho Tay: diem den o bo ho (duong Thanh Nien), khong phai giua long ho -> khong phai di bo vong ho ~8 km
-  r = await call('POST', '/routing/search', { origin: { attractionId: 7 }, destination: { attractionId: 15 }, preference: 'FASTEST', departureTime: '16:00' });
+  r = await call('POST', '/routing/search', { origin: { attractionId: 7 }, destination: { attractionId: 15 }, preference: 'FASTEST', departureTime: '16:00' }, vt);
   check('tim duong toi Ho Tay: di bo < 2 km', r.status === 200 && r.j.data.routes[0].walkingDistance < 2000 && r.j.data.routes[0].totalDuration < 45,
     `${r.j?.data?.routes?.[0]?.totalDuration} phut, di bo ${r.j?.data?.routes?.[0]?.walkingDistance} m`);
   // ---- AI: goi y theo so thich + tro ly lap lo trinh (Gemini) ----
@@ -314,7 +336,7 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
   {
     // Thu Hai: Lang Bac nghi -> phuong an de xuat bo Lang; thu Tu: Lang buoi chieu da dong -> dua len dau
     const plan = (date) => call('POST', '/itinerary/check', { date, startTime: '08:00', start: 'attraction:1', explain: false,
-      stops: [{ place: 'attraction:15' }, { place: 'attraction:11' }, { place: 'attraction:7' }, { place: 'attraction:8' }] });
+      stops: [{ place: 'attraction:15' }, { place: 'attraction:11' }, { place: 'attraction:7' }, { place: 'attraction:8' }] }, vt);
     r = await plan('2026-12-07');
     check('lich trinh: Lang Bac nghi thu Hai -> CLOSED_DAY + de xuat bo', r.status === 200 && r.j.data.original.issues.some((i) => i.code === 'CLOSED_DAY') && r.j.data.dropped.length === 1,
       `${r.j?.data?.original?.score} -> ${r.j?.data?.optimized?.score}`);
@@ -326,11 +348,13 @@ function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${c
     check('lich trinh: diem tang = diem de xuat - diem lich trinh hien tai',
       r.status === 200 && opt && r.j.data.improvement?.scoreGain === opt.score - r.j.data.original.score,
       `+${r.j?.data?.improvement?.scoreGain} (${r.j?.data?.original?.score} -> ${opt?.score})`);
-    r = await call('POST', '/itinerary/check', { stops: [] });
+    r = await call('POST', '/itinerary/check', { stops: [{ place: 'attraction:15' }] });
+    check('lich trinh: can dang nhap -> 401', r.status === 401, r.j?.errorCode);
+    r = await call('POST', '/itinerary/check', { stops: [] }, vt);
     check('lich trinh: khong co diem -> 400', r.status === 400);
     // App Android gui diem toa do kem ten: "geo:lat,lng|Ten" -> giu ten (khong thanh "diem thu 2")
     r = await call('POST', '/itinerary/check', { date: '2026-12-02', startTime: '08:00', explain: false, optimize: false,
-      start: 'geo:21.028700,105.852200|Khách sạn Hồ Gươm', stops: [{ place: 'attraction:15' }, { place: 'geo:21.036800,105.834600|Nhà bạn Lan' }] });
+      start: 'geo:21.028700,105.852200|Khách sạn Hồ Gươm', stops: [{ place: 'attraction:15' }, { place: 'geo:21.036800,105.834600|Nhà bạn Lan' }] }, vt);
     check('lich trinh: diem toa do kem ten (app Android) -> giu ten diem',
       r.status === 200 && r.j.data.start?.name === 'Khách sạn Hồ Gươm' && r.j.data.stops[1]?.name === 'Nhà bạn Lan' && r.j.data.stops[1].ref === 'geo:21.036800,105.834600',
       `${r.j?.data?.start?.name} / ${r.j?.data?.stops?.[1]?.name}`);

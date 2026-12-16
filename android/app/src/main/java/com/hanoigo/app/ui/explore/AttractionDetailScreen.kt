@@ -86,6 +86,7 @@ import com.hanoigo.app.ui.ItineraryRoute
 import com.hanoigo.app.ui.LoginRoute
 import com.hanoigo.app.ui.StationRoute
 import com.hanoigo.app.ui.components.LoadContent
+import com.hanoigo.app.ui.components.LoginGateScreen
 import com.hanoigo.app.ui.components.ModeBadge
 import com.hanoigo.app.ui.components.ModeDot
 import com.hanoigo.app.ui.components.NetworkImage
@@ -105,6 +106,11 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun AttractionDetailScreen(nav: NavHostController, id: Int) {
+    // Chi tiet dia diem chi danh cho thanh vien (API /attractions/:id bat buoc dang nhap, giong trang web)
+    if (!Session.isLoggedIn) {
+        LoginGateScreen(nav, "Địa điểm", "Đăng nhập để xem thông tin chi tiết địa điểm: giờ mở cửa, giá vé, ảnh, trạm gần và hỏi đáp AI.")
+        return
+    }
     val detail = rememberLoader(id) { HanoiGoApi.attraction(id) }
     val itinerary = itineraryViewModel()
     val snackbar = remember { SnackbarHostState() }

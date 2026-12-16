@@ -202,7 +202,7 @@ Bổ sung:
 | POST | `/admin/payments/:id/confirm` | `{ bankReference? }` → xác nhận đã nhận tiền chuyển khoản, phát hành vé |
 | POST | `/admin/payments/:id/reject` | `{ note? }` → FAILED |
 | GET / PUT / DELETE | `/admin/payment-settings` | PUT `{ bankBin, accountNo, accountName, transferExpiryMinutes? }` – tài khoản nhận chuyển khoản; DELETE = tắt chuyển khoản |
-| GET | `/admin/statistics` | `days` (mặc định 30) → `overview`, `revenueByDay`, `ticketsByType`, `ticketsByStatus`, `transportSummary`, `topDestinations`, `recentOrders` |
+| GET | `/admin/statistics` | `days` (mặc định 30, tính theo ngày lịch, gồm hôm nay) → `overview`, `revenueByDay`, `ticketsByType`, `ticketsByStatus`, `transportSummary`, `topDestinations`, `recentOrders`. Doanh thu thực tế: chỉ cộng giao dịch `SUCCESS` theo số tiền khách đã trả; đơn hàng mẫu do script dữ liệu khởi tạo sinh ra (các đơn đầu tiên, giao dịch mã `<PHƯƠNG THỨC>-TXN-xxxxxx`) không được tính vào doanh thu, đơn hàng, vé bán |
 | POST | `/admin/routing/rebuild` | Xây lại graph tìm đường ngay |
 
 Danh sách phân trang trả về: `{ items, total, page, pageSize, totalPages }`.

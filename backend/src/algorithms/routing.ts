@@ -525,10 +525,20 @@ export function pathToSteps(
         if (!line.shared && line.routeId) {
           const o1 = line.stopOrder.get(cur.boardStationId!) ?? 0;
           const o2 = line.stopOrder.get(alightId) ?? 0;
+          const clock = departureMinutes + (cur.elapsedAtBoard ?? 0);
           if (o2 > o1) {
-            const clock = departureMinutes + (cur.elapsedAtBoard ?? 0);
             const list = net.departures[`${line.routeId}:${cur.boardStationId}`] ?? [];
             cur.nextDepartures = list.filter((t) => timeToMinutes(t) >= clock).slice(0, 3);
+            // Co lich chay nhung khong con chuyen nao sau gio toi tram -> danh dau "het chuyen"
+            if (list.length > 0 && cur.nextDepartures.length === 0) cur.serviceEnded = true;
+          } else {
+            // Lich chay mau chi co chieu di. Chieu nguoc lai: chi ket luan "het chuyen" khi gio toi tram
+            // muon hon MOI gio xe cua tuyen (tuyen da ngung hoat dong trong ngay)
+            let last = -1;
+            for (const sid of line.stopOrder.keys()) {
+              for (const t of net.departures[`${line.routeId}:${sid}`] ?? []) last = Math.max(last, timeToMinutes(t));
+            }
+            if (last >= 0 && clock > last) cur.serviceEnded = true;
           }
         }
         close();
@@ -559,6 +569,7 @@ export function pathToSteps(
         fare: Math.round(s.fare),
         coveredByPass: s.coveredByPass,
         nextDepartures: s.nextDepartures,
+        serviceEnded: s.serviceEnded,
         path: s.path,
         instruction: '',
       };
@@ -765,11 +776,18 @@ const overallScore = (r: RouteResult) => r.totalDuration + r.fareToPay / 1000 + 
  *  - Phuong an dau tien = tot nhat theo TIEU CHI NGUOI DUNG CHON (hoa thi so diem tong hop)
  *  - Phan con lai sap theo diem tong hop, uu tien phuong an khac han nhau
  *  - Gan nhan "Nhanh nhat / Re nhat / It di bo / It chuyen tuyen" cho phuong an thang moi tieu chi
+ *  - Phuong an co chang da het chuyen (serviceEnded) luon xep sau cac phuong an con chuyen
  */
 export function rankRoutes(routes: RouteResult[], preference: RoutePreference, limit = routes.length): RouteResult[] {
   if (routes.length === 0) return [];
   const metric = PREFERENCE_METRIC[preference];
-  const byPref = [...routes].sort((a, b) => metric(a) - metric(b) || overallScore(a) - overallScore(b));
+  // Phuong an co chang da HET CHUYEN (theo lich chay, sau gio toi tram) xep sau tat ca phuong an con chuyen;
+  // chi khi moi phuong an deu het chuyen thi moi xep hang chung nhu binh thuong
+  const ended = (r: RouteResult) => r.steps.some((s) => s.serviceEnded);
+  const running = routes.filter((r) => !ended(r));
+  const pool = running.length ? running : routes;
+  const late = running.length ? routes.filter(ended).sort((a, b) => overallScore(a) - overallScore(b)) : [];
+  const byPref = [...pool].sort((a, b) => metric(a) - metric(b) || overallScore(a) - overallScore(b));
   const [first, ...rest] = byPref;
   rest.sort((a, b) => overallScore(a) - overallScore(b));
   // Uu tien su da dang: phuong an trung chuoi tuyen (vd. cung "Di bo -> Xe dap -> Di bo",
@@ -781,11 +799,13 @@ export function rankRoutes(routes: RouteResult[], preference: RoutePreference, l
     (seenSummary.has(r.summary) ? similar : unique).push(r);
     seenSummary.add(r.summary);
   }
-  const top = [first, ...unique, ...similar].slice(0, limit).map((r) => ({ ...r, labels: [] as RoutePreference[] }));
+  const top = [first, ...unique, ...similar, ...late].slice(0, limit).map((r) => ({ ...r, labels: [] as RoutePreference[] }));
 
+  // Nhan "Nhanh nhat / Re nhat / ..." chi gan cho phuong an con chuyen (neu co)
+  const labelPool = top.some((r) => !ended(r)) ? top.filter((r) => !ended(r)) : top;
   for (const p of ROUTE_PREFERENCES) {
-    const best = Math.min(...top.map(PREFERENCE_METRIC[p]));
-    const winner = p === preference ? top[0] : top.find((r) => PREFERENCE_METRIC[p](r) === best);
+    const best = Math.min(...labelPool.map(PREFERENCE_METRIC[p]));
+    const winner = p === preference ? top[0] : labelPool.find((r) => PREFERENCE_METRIC[p](r) === best);
     winner?.labels.push(p);
   }
   return top;

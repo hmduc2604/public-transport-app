@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
@@ -118,6 +119,8 @@ class DirectionsViewModel : ViewModel() {
     var result by mutableStateOf<Load<RoutingResult>?>(null)
     var selected by mutableStateOf<Int?>(null)
     var usedDeparture by mutableStateOf("")
+    /** Khach bam Tim duong -> hien loi moi dang nhap (API /routing/search bat buoc dang nhap) */
+    var needLogin by mutableStateOf(false)
     private var job: Job? = null
 
     fun clearResult() {
@@ -137,6 +140,14 @@ class DirectionsViewModel : ViewModel() {
         val o = origin ?: return
         val d = destination ?: return
         job?.cancel()
+        if (!Session.isLoggedIn) {
+            // Tim lo trinh chi danh cho thanh vien: khach van xem ban do, tram, tuyen va chon diem
+            selected = null
+            result = null
+            needLogin = true
+            return
+        }
+        needLogin = false
         selected = null
         result = Load.Loading
         val dep = departure ?: nowHHmm()
@@ -233,7 +244,7 @@ fun DirectionsScreen(nav: NavHostController) {
                         vm.departure = String.format("%02d:%02d", h, m)
                         vm.clearResult()
                     }, now.hour, now.minute, true).show()
-                })
+                }, onLogin = { nav.navigate(LoginRoute) })
             }
         }
     }
@@ -253,7 +264,7 @@ fun DirectionsScreen(nav: NavHostController) {
 }
 
 @Composable
-private fun SearchPanel(vm: DirectionsViewModel, onPick: (String) -> Unit, onTime: () -> Unit) {
+private fun SearchPanel(vm: DirectionsViewModel, onPick: (String) -> Unit, onTime: () -> Unit, onLogin: () -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
@@ -309,10 +320,19 @@ private fun SearchPanel(vm: DirectionsViewModel, onPick: (String) -> Unit, onTim
         }
         when (val r = vm.result) {
             null -> item {
-                EmptyView(
-                    "Chọn điểm đi và điểm đến. HanoiGo kết hợp xe buýt, Metro, xe đạp và xe điện công cộng để tìm lộ trình phù hợp.",
-                    Icons.Filled.TravelExplore,
-                )
+                if (vm.needLogin && !Session.isLoggedIn) {
+                    EmptyView(
+                        "Đăng nhập để tìm lộ trình. Tìm đường dành cho thành viên HanoiGo: hệ thống tính cả vé tháng còn hạn và cho phép lưu chuyến đi.",
+                        Icons.Filled.Lock,
+                    ) {
+                        Button(onClick = onLogin) { Text("Đăng nhập") }
+                    }
+                } else {
+                    EmptyView(
+                        "Chọn điểm đi và điểm đến. HanoiGo kết hợp xe buýt, Metro, xe đạp và xe điện công cộng để tìm lộ trình phù hợp.",
+                        Icons.Filled.TravelExplore,
+                    )
+                }
             }
             is Load.Loading -> item { LoadingView() }
             is Load.Error -> item { ErrorView(r.message) { vm.search() } }

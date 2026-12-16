@@ -80,7 +80,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.hanoigo.app.data.Session
 import com.hanoigo.app.ui.components.ListRow
+import com.hanoigo.app.ui.components.LoginGateScreen
 import com.hanoigo.app.ui.components.Notice
 import com.hanoigo.app.ui.components.NoticeKind
 import com.hanoigo.app.ui.directions.PREFERENCES
@@ -115,6 +117,11 @@ private sealed interface PickTarget {
  */
 @Composable
 fun ItineraryScreen(nav: NavHostController, query: String = "", auto: Boolean = false) {
+    // Moi chang trong lich trinh la 1 lan tim lo trinh that -> chi danh cho thanh vien (API bat buoc dang nhap)
+    if (!Session.isLoggedIn) {
+        LoginGateScreen(nav, "Kiểm tra lịch trình", "Đăng nhập để kiểm tra và tối ưu lịch trình: mỗi chặng được tìm lộ trình thật và tính cả vé tháng còn hạn.")
+        return
+    }
     val vm = itineraryViewModel()
     var presetDone by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(query) {

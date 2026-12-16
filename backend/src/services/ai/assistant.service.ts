@@ -742,6 +742,7 @@ function stepText(st: RouteResult['steps'][number]) {
   if (st.fare) s += `, ${st.fare.toLocaleString('vi-VN')}đ`;
   s += ')';
   if (st.nextDepartures?.length) s += `; chuyến kế tiếp: ${st.nextDepartures.slice(0, 3).join(', ')}`;
+  else if (st.serviceEnded) s += '; ĐÃ HẾT CHUYẾN trong ngày theo lịch chạy (không còn chuyến sau giờ tới trạm)';
   return s;
 }
 

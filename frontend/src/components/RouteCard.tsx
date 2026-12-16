@@ -33,6 +33,7 @@ export function RouteCard({ route, selected, onSelect }: { route: RouteResult; s
         <span>🔁 {route.transfers} lần chuyển</span>
         {route.waitingTime > 0 && <span>⏱ chờ ~{route.waitingTime}'</span>}
       </div>
+      {route.steps.some((s) => s.serviceEnded) && <div className="route-ended small">⚠ Có chặng đã hết chuyến trong ngày</div>}
       {route.labels.length > 0 && (
         <div className="route-labels">
           {route.labels.map((l) => (

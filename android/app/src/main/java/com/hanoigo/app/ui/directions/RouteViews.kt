@@ -124,6 +124,14 @@ fun RouteCard(route: RouteResult, departure: String, selected: Boolean, onClick:
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (route.steps.any { it.serviceEnded }) {
+                Text(
+                    "Có chặng đã hết chuyến trong ngày",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (route.labels.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     route.labels.forEach { l ->
@@ -186,6 +194,13 @@ private fun StepRow(step: RouteStep, start: String) {
                 if (step.mode != "WALK") add(if (step.coveredByPass) "vé tháng" else if (step.fare > 0) money(step.fare) else "miễn phí")
             }
             Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (step.serviceEnded) {
+                Text(
+                    "Theo lịch chạy, tuyến này đã hết chuyến sau giờ bạn tới ${step.from.name}.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (step.nextDepartures.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Chuyến tiếp theo:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
