@@ -29,7 +29,6 @@ const GROUPS = [
     title: 'Hệ thống',
     items: [
       { to: '/admin/users', label: '👥 Người dùng' },
-      { to: '/admin/knowledge', label: '🧠 Kho tri thức AI' },
     ],
   },
 ];

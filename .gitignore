@@ -12,3 +12,6 @@ dist/
 check-env.bat
 *.zip
 osrm-data/
+
+# Du lieu so nha tai tu OpenStreetMap (backend / update-addresses.bat tu tai lai)
+backend/data/

@@ -14,40 +14,26 @@ export function crudApi<T = any>(resource: string) {
   };
 }
 
-export interface KnowledgeStats {
-  chunks: number;
-  withVector: number;
-  bySource: Record<string, { chunks: number; withVector: number }>;
-  embeddingModel: string;
-  dimensions: number;
-  retrieval: { method: string; rrfK: number; denseMin: number; perSource: number };
-  builtAt: string;
-  buildMs: number;
-  embedError: string | null;
-  embedding?: boolean;
-  aiConfigured: boolean;
-}
-export interface KnowledgeHit {
-  key: string;
-  sourceType: string;
-  sourceId: number | null;
-  title: string;
-  content: string;
-  url: string | null;
-  score: { fused: number; dense: number | null; sparse: number; denseRank: number | null; sparseRank: number | null };
+/** Dong trong bang quan ly nguoi dung */
+export type AdminUserRow = User & { paidOrders: number; pendingOrders: number; activeTickets: number };
+
+/** Ket qua xoa nguoi dung: REMOVED = xoa han (chua co don), ANONYMIZED = an danh hoa, giu lich su don */
+export interface DeleteUserResult {
+  userId: number;
+  mode: 'REMOVED' | 'ANONYMIZED';
+  keptOrders: number;
+  cancelledOrders: number;
+  cancelledTickets: number;
 }
 
 export const adminApi = {
-  knowledgeStats: () => api.get<KnowledgeStats>('/admin/knowledge'),
-  knowledgeSearch: (q: string, type?: string, raw?: boolean) =>
-    api.get<{ query: string; tookMs: number; results: KnowledgeHit[] }>('/admin/knowledge/search', { q, k: 8, type: type || undefined, raw: raw ? 1 : undefined }),
-  knowledgeReindex: () => api.post<KnowledgeStats>('/admin/knowledge/reindex'),
   statistics: (days = 30) => api.get<Statistics>('/admin/statistics', { days }),
   rebuildGraph: () => api.post<{ nodes: number; edges: number; lines: number; stations: number }>('/admin/routing/rebuild'),
 
-  users: (q: Q) => api.get<Paginated<User & { paidOrders: number }>>('/admin/users', q),
+  users: (q: Q) => api.get<Paginated<AdminUserRow>>('/admin/users', q),
   updateUser: (id: number, data: Partial<{ fullName: string; phone: string; role: string; status: string }>) =>
     api.put<User>(`/admin/users/${id}`, data),
+  deleteUser: (id: number) => api.delete<DeleteUserResult>(`/admin/users/${id}`),
 
   orders: (q: Q) => api.get<Paginated<Order>>('/admin/orders', q),
   order: (id: number) => api.get<Order>(`/admin/orders/${id}`),

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bieu tuong HanoiGo: ghim ban do mau vang hoang thanh tren nen xanh muc -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#E0A526"
+        android:pathData="M54,27C43.5,27 35,35.5 35,46C35,60.2 54,79 54,79C54,79 73,60.2 73,46C73,35.5 64.5,27 54,27Z" />
+    <path
+        android:fillColor="#13294B"
+        android:pathData="M54,46m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,46m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+</vector>

@@ -1,4 +1,4 @@
-/** Repository: bang VerificationCodes (ma xac nhan dang ky gui qua Email / SMS) */
+/** Repository: bang VerificationCodes (ma / link xac minh email khi dang ky; cot Channel van chap nhan 'SMS' cua cac phien cu) */
 import { getPool, sql } from '../config/database';
 
 export interface VerificationRow {

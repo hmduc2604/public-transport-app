@@ -40,11 +40,11 @@ CREATE TABLE Users (
     Role          VARCHAR(20)   NOT NULL DEFAULT 'USER',
     CreatedAt     DATETIME2     NOT NULL DEFAULT SYSDATETIME(),
     UpdatedAt     DATETIME2     NULL,
-    Status        VARCHAR(20)   NOT NULL DEFAULT 'ACTIVE',
+    Status        VARCHAR(20)   NOT NULL DEFAULT 'ACTIVE',   -- ACTIVE | LOCKED | DELETED (da xoa nhung con don hang -> an danh hoa)
     EmailVerifiedAt DATETIME2   NULL,     -- thoi diem xac nhan email (qua ma gui ve email)
     PhoneVerifiedAt DATETIME2   NULL,     -- thoi diem xac nhan SĐT (qua ma SMS)
     CONSTRAINT CK_Users_Role   CHECK (Role IN ('USER', 'ADMIN')),
-    CONSTRAINT CK_Users_Status CHECK (Status IN ('ACTIVE', 'LOCKED'))
+    CONSTRAINT CK_Users_Status CHECK (Status IN ('ACTIVE', 'LOCKED', 'DELETED'))
 );
 GO
 -- So dien thoai dung de dang nhap -> khong trung (cho phep NULL)

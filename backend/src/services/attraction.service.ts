@@ -1,5 +1,5 @@
 /**
- * Service: Diem tham quan + Goi y dia diem (de xuat cua Nguoi 1)
+ * Service: Diem tham quan + Goi y dia diem (Nguoi 3 - Module Kham pha)
  *
  * Goi y theo cong thuc:   S = 0.5P + 0.3C + 0.2D
  *   P: PopularityScore (0-100)

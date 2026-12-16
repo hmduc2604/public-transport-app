@@ -23,10 +23,11 @@ function crud(
   router.delete(`${path}/:id`, h(handlers.remove));
 }
 
-// Users (khong xoa user - chi khoa)
+// Users: khoa / mo khoa / phan quyen; xoa (chua co don -> xoa han, da co don -> an danh hoa)
 router.get('/users', h(c.listUsers));
 router.get('/users/:id', h(c.getUser));
 router.put('/users/:id', h(c.updateUser));
+router.delete('/users/:id', h(c.deleteUser));
 
 crud('/transport-types', { list: c.listTransportTypes, create: c.createTransportType, update: c.updateTransportType, remove: c.deleteTransportType });
 crud('/vehicles', { list: c.listVehicles, create: c.createVehicle, update: c.updateVehicle, remove: c.deleteVehicle });

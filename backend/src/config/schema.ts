@@ -1,11 +1,16 @@
 /**
  * Tu nang cap cau truc database khi backend khoi dong (an toan khi chay lai nhieu lan).
  * Giup database cu (tao truoc khi co cac chuc nang moi) chay duoc ngay ma khong can reset.
- * Noi dung giong database/18_sandbox_rag.sql.
+ * Noi dung giong database/18_sandbox_rag.sql va 19_user_delete.sql.
  */
 import { getPool } from './database';
 
 const STATEMENTS = [
+  // Xoa nguoi dung (an danh hoa khi da co don hang): them trang thai DELETED cho Users
+  `IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Users_Status' AND definition NOT LIKE '%DELETED%')
+     ALTER TABLE Users DROP CONSTRAINT CK_Users_Status;
+   IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Users_Status')
+     ALTER TABLE Users ADD CONSTRAINT CK_Users_Status CHECK (Status IN ('ACTIVE', 'LOCKED', 'DELETED'))`,
   // Thanh toan thu nghiem: kich ban giao dich the dang cho (OTP / ngan hang xu ly) + so lan nhap sai OTP
   `IF COL_LENGTH('Payments', 'SandboxScenario') IS NULL ALTER TABLE Payments ADD SandboxScenario VARCHAR(30) NULL`,
   `IF COL_LENGTH('Payments', 'OtpAttempts') IS NULL ALTER TABLE Payments ADD OtpAttempts INT NOT NULL CONSTRAINT DF_Payments_OtpAttempts DEFAULT 0`,

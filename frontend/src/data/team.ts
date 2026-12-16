@@ -15,24 +15,27 @@ export const PROJECT = {
   supervisor: 'TS. Kim Ngọc Bách',
 };
 
-/** 3 phan he cua do an (Bang 1.2 trong bao cao) */
+/**
+ * 3 module cua do an (Bang phan cong trong bao cao). Moi thanh vien lam tron 1 module:
+ * co so du lieu, API, giao dien nguoi dung va trang quan tri cua phan do.
+ */
 export const PARTS = [
   {
     id: 1,
-    title: 'Bản đồ, khám phá và tìm đường',
-    desc: 'Dữ liệu mạng lưới, thuật toán tìm lộ trình đa phương thức, vẽ đường theo phố và đường ray thật, trang khám phá địa điểm.',
+    title: 'Bản đồ, mạng lưới và tìm đường',
+    desc: 'Dữ liệu trạm, tuyến, lịch chạy; thuật toán tìm lộ trình đa phương thức theo 4 tiêu chí; đường phố và đường ray thật; tìm địa chỉ có số nhà; quản trị mạng lưới.',
     color: MODE_META.BUS.color,
   },
   {
     id: 2,
     title: 'Người dùng, vé và thanh toán',
-    desc: 'Đăng ký có mã xác nhận, mua vé lượt và vé tháng, thanh toán bằng thẻ và VietQR, vé điện tử có mã QR.',
+    desc: 'Đăng ký xác minh email, đăng nhập; vé lượt, vé tháng và bảng giá; thanh toán thẻ và VietQR có chế độ thử nghiệm; vé QR, soát vé, lịch sử chuyến đi.',
     color: MODE_META.METRO.color,
   },
   {
     id: 3,
-    title: 'Kiến trúc, quản trị và thống kê',
-    desc: 'Kiến trúc máy chủ, cơ sở dữ liệu, bảo mật và phân quyền, trang quản trị và thống kê.',
+    title: 'Khám phá, AI và nền tảng hệ thống',
+    desc: 'Điểm tham quan và gợi ý theo sở thích; trợ lý AI, kho tri thức RAG, kiểm tra và tối ưu lịch trình; kiến trúc, cơ sở dữ liệu, bảo mật, trang quản trị và thống kê.',
     color: MODE_META.BICYCLE.color,
   },
 ] as const;
@@ -41,17 +44,18 @@ export type PartId = (typeof PARTS)[number]['id'];
 
 export interface TeamMember {
   name: string;
+  /** Truong nhom */
+  leader?: boolean;
   /** Ma so sinh vien, bo trong thi khong hien */
   studentId?: string;
   /** Phan he phu trach (1, 2, 3), bo trong thi chua gan */
   part?: PartId;
 }
 
-// TODO: dien ho ten day du, MSSV va phan he cua 2 thanh vien con lai
 export const TEAM: TeamMember[] = [
   { name: 'Hoàng Minh Đức', studentId: 'B22DCCN225', part: 3 },
-  { name: 'Thành' },
-  { name: 'Bách' },
+  { name: 'Đỗ Chí Thành', studentId: 'B22DCVT512', part: 2, leader: true },
+  { name: 'Trịnh Quang Bách', studentId: 'B22DCVT045', part: 1 },
 ];
 
 /** Chu cai dai dien: chu dau cua ten (tu cuoi cung) */

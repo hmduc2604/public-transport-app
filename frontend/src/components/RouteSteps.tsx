@@ -69,6 +69,9 @@ export function RouteSteps({ route, originName, destinationName, active = null, 
                 {s.waitTime ? <span>chờ ~{s.waitTime} phút</span> : null}
                 {s.mode !== 'WALK' && <span>{s.coveredByPass ? '🎫 Vé tháng' : formatMoney(s.fare)}</span>}
               </div>
+              {s.serviceEnded && (
+                <div className="tl-ended small">⚠ Theo lịch chạy, tuyến này đã hết chuyến sau giờ bạn tới {s.from.name}.</div>
+              )}
               {s.nextDepartures && s.nextDepartures.length > 0 && (
                 <div className="tl-departures small">
                   Chuyến tới tại {s.from.name}:{' '}

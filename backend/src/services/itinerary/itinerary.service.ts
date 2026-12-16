@@ -44,7 +44,7 @@ function toInput(l: ResolvedLocation): LocationInput {
   return { latitude: l.latitude, longitude: l.longitude, name: l.name };
 }
 
-/** "attraction:12" | "station:5" | "geo:21.0,105.8" | ten -> LocationInput + ref */
+/** "attraction:12" | "station:5" | "geo:21.0,105.8" | "geo:21.0,105.8|Ten" | ten -> LocationInput + ref */
 async function parsePlace(value: string, label: string): Promise<{ input: LocationInput; ref: string; name: string }> {
   const v = String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   if (!v) throw AppError.badRequest(`Thiếu ${label}`, 'ITINERARY_INVALID');
@@ -52,8 +52,12 @@ async function parsePlace(value: string, label: string): Promise<{ input: Locati
   if (m) return { input: { attractionId: Number(m[1]) }, ref: `attraction:${m[1]}`, name: '' };
   m = /^station:\s*(\d+)$/i.exec(v);
   if (m) return { input: { stationId: Number(m[1]) }, ref: `station:${m[1]}`, name: '' };
-  m = /^geo:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/i.exec(v);
-  if (m) return { input: { latitude: Number(m[1]), longitude: Number(m[2]), name: label }, ref: `geo:${m[1]},${m[2]}`, name: label };
+  // "geo:21.03,105.85" hoac "geo:21.03,105.85|Ten diem" (app Android gui kem ten dia chi / diem chon tren ban do)
+  m = /^geo:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)(?:\s*\|\s*(.+))?/i.exec(v);
+  if (m) {
+    const name = m[3]?.trim().slice(0, 120) || label;
+    return { input: { latitude: Number(m[1]), longitude: Number(m[2]), name }, ref: `geo:${m[1]},${m[2]}`, name };
+  }
   const [best] = await placeSearchService.find(v, 1);
   if (!best) throw AppError.badRequest(`Không tìm thấy "${v}" ở Hà Nội`, 'PLACE_NOT_FOUND');
   const [kind, id] = best.ref.split(':');
@@ -479,7 +483,6 @@ export async function checkItinerary(input: CheckInput, userId?: number): Promis
         if (saved > 0) changes.push(`Kết thúc sớm hơn ${saved} phút (${best.totals.end} thay vì ${original.totals.end})`);
         if (best.totals.travelMinutes < original.totals.travelMinutes) changes.push(`Bớt ${original.totals.travelMinutes - best.totals.travelMinutes} phút di chuyển`);
         if (best.totals.waitMinutes < original.totals.waitMinutes) changes.push(`Bớt ${original.totals.waitMinutes - best.totals.waitMinutes} phút chờ`);
-        improvement = { scoreGain: gain, minutesSaved: saved, changes };
         original.issues.push({
           code: 'ORDER_BETTER',
           severity: 'medium',
@@ -490,6 +493,8 @@ export async function checkItinerary(input: CheckInput, userId?: number): Promis
         });
         original.score = Math.max(0, original.score - PENALTY.medium);
         Object.assign(original, gradeOf(original.score));
+        // Diem tang tinh tren diem da hien cho nguoi dung (sau khi tru loi tren), vd 61 -> 77 la +16 (truoc day bao +8)
+        improvement = { scoreGain: best.score - original.score, minutesSaved: saved, changes };
       }
     }
     optimizer = { method: res.method, candidates: candidates.length, exploredNodes: res.explored, matrixLegs, tookMs: Date.now() - tOpt };

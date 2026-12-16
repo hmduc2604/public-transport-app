@@ -1,10 +1,8 @@
 /**
  * Firebase Authentication qua REST API (Identity Toolkit), chi can Web API key cua du an Firebase.
  *
- *  - EMAIL: backend tao 1 tai khoan Firebase tam cho email do (mat khau do backend tu sinh, nguoi dung khong can biet),
- *    nho Firebase gui EMAIL XAC MINH (mau thu cua Firebase), roi hoi lai truong emailVerified.
- *  - SMS:   trinh duyet dung Firebase JS SDK (reCAPTCHA + signInWithPhoneNumber) de Firebase gui ma SMS.
- *    Nhap dung ma -> trinh duyet co ID token -> backend goi accounts:lookup de lay so dien thoai Firebase da xac minh.
+ * Xac minh EMAIL khi dang ky: backend tao 1 tai khoan Firebase tam cho email do (mat khau do backend tu sinh,
+ * nguoi dung khong can biet), nho Firebase gui EMAIL XAC MINH (mau thu cua Firebase), roi hoi lai truong emailVerified.
  *
  * Tai lieu: https://firebase.google.com/docs/auth/web/start ; REST: https://firebase.google.com/docs/reference/rest/auth
  */
@@ -17,13 +15,6 @@ const TIMEOUT_MS = 10_000;
 
 export const firebaseConfigured = () => Boolean(env.firebase.apiKey && env.firebase.projectId);
 export const firebaseEmailEnabled = () => firebaseConfigured() && env.firebase.email;
-export const firebaseSmsEnabled = () => firebaseConfigured() && env.firebase.sms;
-
-/** Cau hinh web cua Firebase (cong khai - Firebase cho phep de trong ma nguon trinh duyet) */
-export function firebaseWebConfig() {
-  const { apiKey, projectId, appId, authDomain } = env.firebase;
-  return { apiKey, projectId, authDomain: authDomain || `${projectId}.firebaseapp.com`, ...(appId ? { appId } : {}) };
-}
 
 /** Loi Firebase tra ve dang "MA_LOI : mo ta" */
 class FirebaseRestError extends Error {
@@ -39,7 +30,7 @@ function toAppError(e: unknown): AppError {
   switch (code) {
     case 'OPERATION_NOT_ALLOWED':
     case 'ADMIN_ONLY_OPERATION':
-      return new AppError(503, 'Firebase chưa bật phương thức đăng nhập cần dùng (Email/Password hoặc Phone) trong Firebase Console', 'FIREBASE_PROVIDER_DISABLED');
+      return new AppError(503, 'Firebase chưa bật phương thức đăng nhập cần dùng (Email/Password) trong Firebase Console', 'FIREBASE_PROVIDER_DISABLED');
     case 'API_KEY_INVALID':
       return new AppError(503, 'FIREBASE_API_KEY không đúng, vui lòng kiểm tra lại cấu hình backend', 'FIREBASE_NOT_CONFIGURED');
     case 'TOO_MANY_ATTEMPTS_TRY_LATER':
@@ -49,9 +40,9 @@ function toAppError(e: unknown): AppError {
     case 'TOKEN_EXPIRED':
     case 'USER_NOT_FOUND':
     case 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN':
-      return AppError.badRequest('Phiên xác minh của Firebase không còn hợp lệ, vui lòng gửi lại mã', 'FIREBASE_TOKEN_INVALID');
+      return AppError.badRequest('Phiên xác minh của Firebase không còn hợp lệ, vui lòng gửi lại email', 'FIREBASE_TOKEN_INVALID');
     case 'USER_DISABLED':
-      return AppError.forbidden('Email / số điện thoại này đã bị khóa trên Firebase', 'FIREBASE_USER_DISABLED');
+      return AppError.forbidden('Email này đã bị khóa trên Firebase', 'FIREBASE_USER_DISABLED');
     case 'INVALID_EMAIL':
       return AppError.badRequest('Email không hợp lệ', 'INVALID_EMAIL');
     case 'UNAUTHORIZED_DOMAIN':
@@ -96,7 +87,6 @@ interface LookupUser {
   localId: string;
   email?: string;
   emailVerified?: boolean;
-  phoneNumber?: string;
 }
 
 /** Mat khau cua tai khoan Firebase tam: sinh tu email + khoa bi mat cua backend -> lan sau backend dang nhap lai duoc */
@@ -111,7 +101,7 @@ async function signInEmail(email: string): Promise<AuthResult> {
   } catch (e) {
     if (e instanceof FirebaseRestError && ['INVALID_LOGIN_CREDENTIALS', 'INVALID_PASSWORD', 'EMAIL_NOT_FOUND'].includes(e.code)) {
       throw AppError.conflict(
-        'Email này đã có tài khoản Firebase tạo từ nơi khác nên không gửi được email xác minh. Hãy chọn nhận mã qua SMS.',
+        'Email này đã có tài khoản Firebase tạo từ nơi khác nên không gửi được email xác minh. Vui lòng dùng email khác.',
         'FIREBASE_EMAIL_TAKEN',
       );
     }
@@ -184,15 +174,6 @@ export const firebaseAuth = {
       }
       const sameEmail = (u.email || '').toLowerCase() === email.toLowerCase();
       return { verified: Boolean(u.emailVerified) && sameEmail, idToken: token };
-    } catch (e) {
-      throw toAppError(e);
-    }
-  },
-
-  /** So dien thoai ma Firebase da xac minh trong ID token (dang E.164, vd +84912345678) */
-  async verifiedPhone(idToken: string): Promise<string | null> {
-    try {
-      return (await lookup(idToken)).phoneNumber ?? null;
     } catch (e) {
       throw toAppError(e);
     }

@@ -5,6 +5,7 @@
  */
 import { AppError } from './utils/AppError';
 import express, { Request, Response } from 'express';
+import path from 'path';
 import cors from 'cors';
 import morgan from 'morgan';
 import { env } from './config/env';
@@ -35,6 +36,9 @@ export function createApp() {
       message: 'Success',
     });
   });
+
+  // Anh dia diem (frontend/public/images): app Android va cac client khac tai anh thang tu backend
+  app.use('/images', express.static(path.resolve(__dirname, '../../frontend/public/images'), { maxAge: '7d', index: false }));
 
   app.use('/api/v1', api);
 

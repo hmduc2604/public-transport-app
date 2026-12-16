@@ -3,6 +3,9 @@
 //  2. Mat ket noi database: dung SQL Server 10 giay roi bat lai
 //     -> backend phai tra 503 (khong treo, khong sap) va tu ket noi lai khi DB chay lai
 // Luu y: buoc 2 tam dung container pta-sql - chi chay tren may dang thu nghiem.
+// Cong cu do: chinh script nay (Node.js 18+, fetch + performance.now()), moi request do thoi gian tu luc gui toi luc
+// nhan du phan hoi; "song song" = so worker gui request lien tuc (closed-loop). Ket qua moi kich ban: p50/p95/p99,
+// ty le loi (khac 2xx), thong luong; cuoi cung in RESULTS_JSON de dua vao bao cao.
 const { exec } = require('child_process');
 const { promisify } = require('util');
 const execP = promisify(exec);
@@ -12,6 +15,7 @@ const CONTAINER = 'pta-sql';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => new Date().toTimeString().slice(0, 8);
 let pass = 0, fail = 0;
+const RESULTS = [];
 function check(name, cond, info = '') { cond ? pass++ : fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name} ${info}`); }
 const tally = (arr) => arr.reduce((a, s) => ((a[s] = (a[s] || 0) + 1), a), {});
 
@@ -50,10 +54,15 @@ async function load(name, total, conc, gen) {
   await Promise.all(Array.from({ length: conc }, worker));
   const sec = (performance.now() - t0) / 1000;
   lat.sort((a, b) => a - b);
-  const pc = (q) => Math.round(lat[Math.min(lat.length - 1, Math.floor(q * lat.length))]);
+  // Phan vi theo hang gan nhat (nearest-rank): p = gia tri thu ceil(q * n)
+  const pc = (q) => Math.round(lat[Math.min(lat.length - 1, Math.max(0, Math.ceil(q * lat.length) - 1))]);
   const ok = statuses.filter((s) => s >= 200 && s < 300).length;
-  console.log(`      ${name}: ${total} request, ${conc} song song, ${sec.toFixed(1)} s (${Math.round(total / sec)} req/s) | p50 ${pc(0.5)} ms, p95 ${pc(0.95)} ms, max ${Math.round(lat[lat.length - 1])} ms | ${JSON.stringify(tally(statuses))}`);
-  return { ok, total, p95: pc(0.95) };
+  const mean = Math.round(lat.reduce((a, b) => a + b, 0) / lat.length);
+  const res = { name, total, conc, sec: +sec.toFixed(2), rps: Math.round(total / sec), ok, errRate: +(((total - ok) / total) * 100).toFixed(2),
+    p50: pc(0.5), p95: pc(0.95), p99: pc(0.99), max: Math.round(lat[lat.length - 1]), mean, statuses: tally(statuses) };
+  RESULTS.push(res);
+  console.log(`      ${name}: ${total} request, ${conc} song song, ${sec.toFixed(1)} s (${res.rps} req/s) | p50 ${res.p50} ms, p95 ${res.p95} ms, p99 ${res.p99} ms, max ${res.max} ms | loi ${res.errRate}% | ${JSON.stringify(res.statuses)}`);
+  return res;
 }
 
 /** RAM (MB) cua tien trinh dang lang nghe cong 5000 */
@@ -75,33 +84,44 @@ async function backendMemMB() {
   r = await req('POST', '/auth/login', { email: 'an@example.com', password: '123456' });
   const tok = r.j?.data?.token;
   check('dang nhap tai khoan thu', !!tok, String(r.status));
+  // Chi tiet dia diem / tim lo trinh bat buoc dang nhap: dung tai khoan quan tri de khong ghi lich su quan tam vao an@
+  r = await req('POST', '/auth/login', { email: 'admin@example.com', password: '123456' });
+  const atk = r.j?.data?.token;
+  check('dang nhap tai khoan quan tri', !!atk, String(r.status));
   const mem0 = await backendMemMB();
 
   // ------------------------------------------------------------------
   console.log(`\n[${now()}] 1. TAI DONG THOI`);
   const reads = [
     () => ['GET', '/attractions'],
-    (k) => ['GET', `/attractions/${(k % 20) + 1}`],
+    (k) => ['GET', `/attractions/${(k % 20) + 1}`, null, atk],
     () => ['GET', '/stations/nearby?lat=21.0285&lng=105.8542&radius=1'],
     (k) => ['GET', `/stations/${(k % 400) + 1}`],
     (k) => ['GET', `/routes/${(k % 5) + 1}`],
     () => ['GET', '/ticket-types'],
     () => ['GET', '/attractions/recommend?categories=' + encodeURIComponent('Di tích') + '&lat=21.0285&lng=105.8542'],
   ];
-  let L = await load('Doc du lieu (dia diem, tram, tuyen, gia ve)', 2000, 50, (k) => reads[k % reads.length](k));
-  check('doc du lieu: 100% thanh cong', L.ok === L.total, `${L.ok}/${L.total}`);
-  check('doc du lieu: 95% request duoi 1 giay', L.p95 < 1000, `p95 = ${L.p95} ms`);
+  let L;
+  // Tang dan muc song song de thay xu huong do tre va ty le loi khi tai cao hon
+  for (const conc of [50, 100, 200]) {
+    L = await load(`Doc du lieu (dia diem, tram, tuyen, gia ve) @${conc}`, 2000, conc, (k) => reads[k % reads.length](k));
+    check(`doc du lieu @${conc}: 100% thanh cong`, L.ok === L.total, `${L.ok}/${L.total}`);
+    if (conc === 50) check('doc du lieu @50: 95% request duoi 1 giay', L.p95 < 1000, `p95 = ${L.p95} ms`);
+  }
 
   const prefs = ['FASTEST', 'CHEAPEST', 'LEAST_WALKING', 'FEWEST_TRANSFERS'];
-  L = await load('Tim lo trinh giua 2 dia diem', 200, 20, (k) => {
+  const routeReq = (k) => {
     const a = ((k * 7) % 20) + 1;
     let b = ((k * 13 + 5) % 20) + 1;
     if (b === a) b = (b % 20) + 1;
     const dep = `${String(6 + (k % 15)).padStart(2, '0')}:${k % 2 ? '30' : '00'}`;
-    return ['POST', '/routing/search', { origin: { attractionId: a }, destination: { attractionId: b }, preference: prefs[k % 4], departureTime: dep }];
-  });
-  check('tim lo trinh: 100% thanh cong', L.ok === L.total, `${L.ok}/${L.total}`);
-  check('tim lo trinh: 95% request duoi 3 giay', L.p95 < 3000, `p95 = ${L.p95} ms`);
+    return ['POST', '/routing/search', { origin: { attractionId: a }, destination: { attractionId: b }, preference: prefs[k % 4], departureTime: dep }, atk];
+  };
+  for (const conc of [10, 20, 50]) {
+    L = await load(`Tim lo trinh giua 2 dia diem @${conc}`, 200, conc, routeReq);
+    check(`tim lo trinh @${conc}: 100% thanh cong`, L.ok === L.total, `${L.ok}/${L.total}`);
+    if (conc === 20) check('tim lo trinh @20: 95% request duoi 3 giay', L.p95 < 3000, `p95 = ${L.p95} ms`);
+  }
 
   const authed = ['/users/me', '/tickets/me', '/trip-histories', '/orders/me'];
   L = await load('API can dang nhap (ho so, ve, don, lich su)', 600, 30, (k) => ['GET', authed[k % authed.length], null, tok]);
@@ -135,7 +155,7 @@ async function backendMemMB() {
   let wentDown = false, recoveredAt = null, startedAt = null, health = null;
   const poller = (async () => {
     while (sec() < 240) {
-      const x = await req('GET', '/attractions/1');
+      const x = await req('GET', '/attractions?sort=popular'); // API cong khai, moi lan deu truy van SQL Server
       const label = x.status + (x.j?.errorCode ? ` ${x.j.errorCode}` : '');
       if (!events.length || events[events.length - 1][1] !== label) events.push([sec().toFixed(1), label]);
       if (x.status !== 200) { wentDown = true; downStatus.push(x.status); }
@@ -155,7 +175,7 @@ async function backendMemMB() {
     events.push([startedAt.toFixed(1), '(SQL Server da bat lai)']);
   }
   await poller;
-  console.log(`      Dien bien GET /attractions/1: ${events.map(([s, l]) => `${s}s ${l}`).join('  ->  ')}`);
+  console.log(`      Dien bien GET /attractions: ${events.map(([s, l]) => `${s}s ${l}`).join('  ->  ')}`);
   const st = tally(downStatus);
   check('khi DB tat: tra 503 DB_UNAVAILABLE (khong loi 500, khong treo, khong sap)', wentDown && Object.keys(st).every((s) => s === '503'), JSON.stringify(st));
   check('khi DB tat: API khong can DB van tra loi (/health)', health?.status === 200, String(health?.status));
@@ -164,10 +184,11 @@ async function backendMemMB() {
 
   r = await req('POST', '/auth/login', { email: 'an@example.com', password: '123456' });
   check('sau khi phuc hoi: dang nhap', r.status === 200, String(r.status));
-  r = await req('POST', '/routing/search', { origin: { attractionId: 6 }, destination: { attractionId: 16 }, preference: 'FASTEST', departureTime: '08:00' });
+  r = await req('POST', '/routing/search', { origin: { attractionId: 6 }, destination: { attractionId: 16 }, preference: 'FASTEST', departureTime: '08:00' }, atk);
   check('sau khi phuc hoi: tim lo trinh', r.status === 200 && r.j?.data?.routes?.length > 0, String(r.status));
   L = await load('Doc du lieu sau khi phuc hoi', 300, 30, (k) => reads[k % reads.length](k));
   check('sau khi phuc hoi: 100% thanh cong', L.ok === L.total, `${L.ok}/${L.total}`);
 
   console.log(`\n[${now()}] ${pass} PASS, ${fail} FAIL`);
+  console.log('RESULTS_JSON ' + JSON.stringify({ memBeforeMB: mem0, memAfterLoadMB: mem1, recoverSec: recoveredAt !== null ? +(recoveredAt - startedAt).toFixed(1) : null, downStatuses: st, scenarios: RESULTS }));
 })().catch((e) => console.log('CRASH', e));

@@ -1,7 +1,7 @@
-/** Footer chung cua trang nguoi dung: gioi thieu HanoiGo, lien ket nhanh, nhom thuc hien */
+/** Footer chung cua trang nguoi dung: gioi thieu HanoiGo, lien ket nhanh */
 import { Link } from 'react-router-dom';
 import { MODE_META } from '../utils/modes';
-import { PROJECT, TEAM } from '../data/team';
+import { PROJECT } from '../data/team';
 
 // Dai 4 mau o mep tren = 4 loai phuong tien, cung mau voi ban do
 const MODES = [MODE_META.BUS, MODE_META.METRO, MODE_META.BICYCLE, MODE_META.ELECTRIC_VEHICLE];
@@ -47,20 +47,8 @@ export function SiteFooter() {
           <h2>Về HanoiGo</h2>
           <ul>
             <li><Link to="/about">Về chúng tôi</Link></li>
-            <li><Link to="/about#team">Nhóm thực hiện</Link></li>
-            <li><Link to="/about#data">Dữ liệu và giới hạn</Link></li>
           </ul>
         </nav>
-
-        <div className="footer-col">
-          <h2>Nhóm thực hiện</h2>
-          <ul>
-            {TEAM.map((m) => (
-              <li key={m.name}>{m.name}</li>
-            ))}
-            <li className="footer-supervisor">Giảng viên hướng dẫn: {PROJECT.supervisor}</li>
-          </ul>
-        </div>
       </div>
 
       <div className="footer-bottom">

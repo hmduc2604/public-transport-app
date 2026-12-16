@@ -1,10 +1,10 @@
-/** Trang "Ve chung toi": gioi thieu HanoiGo, nhom thuc hien, nguon du lieu va gioi han */
+/** Trang "Ve chung toi": gioi thieu HanoiGo va nhom thuc hien */
 import { CSSProperties, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icon, IconName } from '../components/Icon';
 import { TransitLines } from '../components/TransitLines';
 import { MODE_META } from '../utils/modes';
-import { PARTS, PROJECT, TEAM, initials, partOf } from '../data/team';
+import { PROJECT, TEAM, initials, partOf } from '../data/team';
 
 /** Mang luoi hien co trong he thong, ve nhu mot tuyen tau voi cac ga */
 const NETWORK: { value: string; label: string; color: string }[] = [
@@ -42,21 +42,6 @@ const FEATURES: { to: string; icon: IconName; title: string; desc: string }[] = 
   },
 ];
 
-const SOURCES = [
-  'Bản đồ nền, điểm dừng xe buýt, đường ray Metro: OpenStreetMap',
-  'Vị trí các ga Metro: metrohanoi.vn',
-  'Đường đi bộ, xe đạp, xe buýt: OSRM chạy trên dữ liệu OpenStreetMap',
-  'Giá vé xe buýt 7.000đ theo bảng giá phổ biến',
-];
-
-const LIMITS = [
-  'Lịch chạy từng chuyến và giá Metro theo quãng là dữ liệu mô phỏng.',
-  'Chưa có vị trí xe theo thời gian thực.',
-  'Thanh toán thẻ là cổng thử nghiệm, không trừ tiền thật.',
-];
-
-const TECH = ['React', 'Vite', 'TypeScript', 'Node.js', 'Express', 'SQL Server', 'Leaflet', 'OSRM', 'Google Gemini'];
-
 export default function AboutPage() {
   const location = useLocation();
 
@@ -68,7 +53,7 @@ export default function AboutPage() {
     };
   }, []);
 
-  // Link /about#team, /about#data tu footer -> cuon toi dung muc
+  // Link /about#team -> cuon toi dung muc
   useEffect(() => {
     if (!location.hash) return;
     const el = document.getElementById(location.hash.slice(1));
@@ -96,9 +81,6 @@ export default function AboutPage() {
           <div className="hero-links">
             <a href="#team" className="btn btn-sm btn-ghost-light">
               Nhóm thực hiện
-            </a>
-            <a href="#data" className="btn btn-sm btn-ghost-light">
-              Dữ liệu và giới hạn
             </a>
           </div>
         </div>
@@ -169,7 +151,9 @@ export default function AboutPage() {
                 </span>
                 <span className="member-text">
                   <span className="member-name">{m.name}</span>
-                  {m.studentId && <span className="member-meta">{m.studentId}</span>}
+                  {(m.studentId || m.leader) && (
+                    <span className="member-meta">{[m.studentId, m.leader && 'Trưởng nhóm'].filter(Boolean).join(' · ')}</span>
+                  )}
                   {part && <span className="member-part">{part.title}</span>}
                 </span>
               </li>
@@ -184,53 +168,6 @@ export default function AboutPage() {
             <span className="member-meta">Giảng viên hướng dẫn</span>
             <span className="member-name">{PROJECT.supervisor}</span>
           </span>
-        </div>
-
-        <h3 className="parts-title">Cách nhóm chia việc</h3>
-        <p className="muted small parts-sub">Mỗi thành viên làm trọn một phân hệ, từ cơ sở dữ liệu, máy chủ đến giao diện.</p>
-        <ol className="parts">
-          {PARTS.map((p) => {
-            const who = TEAM.filter((m) => m.part === p.id).map((m) => m.name);
-            return (
-              <li key={p.id} className="part" style={{ '--c': p.color } as CSSProperties}>
-                <h4>{p.title}</h4>
-                <p>{p.desc}</p>
-                {who.length > 0 && <p className="part-who">{who.join(', ')}</p>}
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-
-      <section className="section about-data" id="data" aria-labelledby="data-title">
-        <h2 id="data-title" className="about-data-title">
-          Dữ liệu và giới hạn
-        </h2>
-        <div className="card">
-          <h3>Nguồn dữ liệu</h3>
-          <ul className="about-list">
-            {SOURCES.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="card">
-          <h3>Giới hạn hiện tại</h3>
-          <ul className="about-list">
-            {LIMITS.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="card about-tech">
-          <h3>Công nghệ</h3>
-          <div className="chips">
-            {TECH.map((t) => (
-              <span key={t} className="chip">
-                {t}
-              </span>
-            ))}
-          </div>
         </div>
       </section>
 
